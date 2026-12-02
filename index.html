@@ -360,6 +360,13 @@ body.focus .side,body.focus .top,body.focus .rhead{display:none!important}
 body.focus .outline{display:none}
 .focusexit{position:fixed;top:8px;right:14px;z-index:970;opacity:.35;transition:opacity .2s}
 .focusexit:hover{opacity:1}
+
+/* caneta / toque */
+.pages.draw .pg,.pages.erase .pg,.pages.sel .pg,.pages.text .pg{touch-action:none}
+.pages.draw .pg,.pages.erase .pg,.pages.sel .pg{-webkit-user-select:none;user-select:none}
+.pages{-webkit-overflow-scrolling:touch}
+.app{height:100dvh}
+@media (pointer:coarse){.tb{min-width:36px;height:36px}.btn{padding:9px 14px}.sw{width:24px;height:24px;flex-basis:24px}}
 </style></head>
 <body><div style="padding:40px;font-family:sans-serif">Carregando a plataforma…</div>
 <script>/**
@@ -695,8 +702,10 @@ const FS = {
     for (const p of parts) d = await d.getDirectoryHandle(p, { create });
     return d;
   },
+  writable() { return (FS.mode === 'handle' || FS.mode === 'gdrive') && FS.canWrite; },
   pieces: new Map(), // arquivos escolhidos um a um (tablet/celular, sem pasta)
   async getFile(path) {
+    if (FS.mode === 'gdrive' && GD.map.has(path)) return gdGetFile(path);
     try {
       if (FS.mode === 'input') { const f = FS.files.get(path); if (f) return f; }
       if (FS.mode === 'handle') { const d = await FS.dirOf(path); return await (await d.getFileHandle(path.split('/').pop())).getFile(); }
@@ -708,12 +717,14 @@ const FS = {
   async exists(path) { try { await FS.getFile(path); return true; } catch { return false; } },
   async readText(path) { return await (await FS.getFile(path)).text(); },
   async writeFile(path, data) {
+    if (FS.mode === 'gdrive') return gdWriteFile(path, data);
     if (FS.mode !== 'handle' || !FS.canWrite) throw new Error('Sem permissão de gravação na pasta');
     const d = await FS.dirOf(path, true); const fh = await d.getFileHandle(path.split('/').pop(), { create: true });
     const w = await fh.createWritable(); await w.write(data); await w.close();
   },
   async scan(onProgress) {
     const out = [];
+    if (FS.mode === 'gdrive') return gdScan(onProgress);
     if (FS.mode === 'input') {
       for (const [p, f] of FS.files) out.push({ path: p, size: f.size, mtime: f.lastModified });
     } else if (FS.mode === 'handle') {
@@ -782,11 +793,11 @@ function buildCatalog(list) {
   }).sort((a, b) => a.path.localeCompare(b.path, 'pt', { numeric: true }));
   CATMAP = new Map(CAT.map(f => [f.path, f]));
 }
-async function rescan(silent = false) {
+async function rescan(silent = false, pre = null) {
   if (!FS.mode) return;
   const prev = new Set((D.catalog.files || []).map(f => f.path));
   let lastN = 0; const st = !silent ? toastSticky('Lendo a pasta…') : null;
-  const list = await FS.scan(n => { lastN = n; if (st) st.textContent = 'Lendo a pasta… ' + n + ' arquivos'; });
+  const list = pre || await FS.scan(n => { lastN = n; if (st) st.textContent = 'Lendo a pasta… ' + n + ' arquivos'; });
   if (st) st.remove();
   const hadPrev = prev.size > 0;
   D.catalog = { files: list, scanned: Date.now(), root: FS.rootName }; save('catalog');
@@ -823,7 +834,7 @@ async function importAll(obj) {
   D.settings.lastBackupSeen = obj.savedAt; await DB.put('kv', 'sec:settings', D.settings);
 }
 async function doBackup(force = false) {
-  if (!(FS.mode === 'handle' && FS.canWrite) || (!D.settings.autoBackup && !force)) return false;
+  if (!FS.writable() || (!D.settings.autoBackup && !force)) return false;
   if (!dirtyBackup && !force) return false;
   dirtyBackup = false;
   const data = await exportAll(false);
@@ -845,7 +856,7 @@ async function checkFolderBackup() {
       if (localEmpty || await confirmBox(`Encontrei na pasta dados salvos em ${fmtDT(obj.savedAt)} (grifos, progresso, flashcards, cronograma…), mais recentes que os deste navegador. Deseja carregá-los?`, 'Carregar dados da pasta')) {
         await importAll(obj); await loadData();
         // documentos editados
-        try { const dir = await FS.dirOf(INTERNAL + '/docs/x', false); for await (const [n, h] of dir.entries()) { if (h.kind !== 'file') continue; const v = JSON.parse(await (await h.getFile()).text()); const cur = await DB.get('docs', v.key); if (!cur || (v.updated || 0) > (cur.updated || 0)) { const k = v.key; delete v.key; await DB.put('docs', k, v); } } } catch { }
+        try { const docFiles = FS.mode === 'gdrive' ? [...GD.map.keys()].filter(p => p.startsWith(INTERNAL + '/docs/')) : []; const it = FS.mode === 'gdrive' ? docFiles.map(p => [p, { kind: 'file', getFile: () => FS.getFile(p) }]) : (await FS.dirOf(INTERNAL + '/docs/x', false)).entries(); for await (const [n, h] of it) { if (h.kind !== 'file') continue; const v = JSON.parse(await (await h.getFile()).text()); const cur = await DB.get('docs', v.key); if (!cur || (v.updated || 0) > (cur.updated || 0)) { const k = v.key; delete v.key; await DB.put('docs', k, v); } } } catch { }
         toast('Dados carregados da pasta'); applySettings();
       } else { D.settings.lastBackupSeen = obj.savedAt; save('settings'); }
     }
@@ -868,6 +879,7 @@ function shell() {
   </aside>
   <div class="main">
     <header class="top">
+      <button class="iconbtn" id="sideBtn" title="Recolher / expandir o menu">☰</button>
       <div class="search"><span class="si">🔎</span><input id="gsearch" type="search" placeholder="Buscar materiais, leis, anotações, questões…"></div>
       <div class="spacer"></div>
       <button class="btn sm pri" id="addBtn" title="Inserir novos conteúdos">＋ Adicionar</button>
@@ -880,7 +892,9 @@ function shell() {
     </header>
     <section class="view" id="view"></section>
   </div></div>`;
-  $('#sideToggle').onchange = e => { D.settings.sideOpen = e.target.checked; save('settings'); $('#side').classList.toggle('col', !e.target.checked); };
+  const setSide = open => { D.settings.sideOpen = open; save('settings'); $('#side').classList.toggle('col', !open); $('#sideToggle').checked = open; setTimeout(() => window.dispatchEvent(new Event('resize')), 260); };
+  $('#sideToggle').onchange = e => setSide(e.target.checked);
+  $('#sideBtn').onclick = () => setSide($('#side').classList.contains('col'));
   $('#darkBtn').onclick = () => { D.settings.dark = !D.settings.dark; save('settings'); applySettings(); };
   $('#avatar').onclick = () => location.hash = '#/perfil';
   $('#xpchip').onclick = () => location.hash = '#/conquistas';
@@ -937,7 +951,7 @@ function route() {
   $$('#nav a').forEach(a => a.classList.toggle('on', a.dataset.r === r || (r === 'col' && a.dataset.r === 'biblioteca') || (r === 'lei' && a.dataset.r === 'leis') || (r === 'nota' && a.dataset.r === 'notas') || (r === 'simulado' && a.dataset.r === 'simulados')));
   const old = $('#view'); const v = document.createElement('section'); v.id = 'view'; v.className = 'view'; old.replaceWith(v);
   const hasData = CAT.length || D.xp.events.length || Object.keys(D.cards).length || Object.keys(D.questions).length;
-  if (r === 'conectar' || (!FS.mode && !CAT.length && (['biblioteca', 'col', 'ler', 'juris', 'leis'].includes(r) || (!hasData && r === 'hoje')))) { renderConnect(v); return; }
+  if (r === 'conectar' || (!FS.mode && FS.handle && !['perfil', 'conquistas', 'flashcards', 'questoes', 'notas', 'nota', 'cronograma', 'marcacoes', 'caderno', 'busca'].includes(r)) || (!FS.mode && !CAT.length && (['biblioteca', 'col', 'ler', 'juris', 'leis'].includes(r) || (!hasData && r === 'hoje')))) { renderConnect(v); return; }
   if (!FS.mode && !['ler', 'lei', 'nota', 'simulado'].includes(r)) v.appendChild(el(`<div class="banner warn noprint">${CAT.length ? 'Pasta de estudos não conectada neste aparelho: seus dados (progresso, grifos, cronograma, flashcards, questões) estão aqui, e cada arquivo abre escolhendo-o no Google Drive na primeira vez.' : 'Seus dados estão aqui, mas a lista de materiais não veio no backup (backup feito antes desta versão). No computador, faça de novo Perfil → Baixar backup completo e restaure aqui.'} <a href="#/conectar">Conectar a pasta</a></div>`));
   const map = { hoje: viewHoje, biblioteca: viewBiblioteca, col: viewCol, ler: viewLer, leis: viewLeis, lei: viewLei, juris: viewJuris, questoes: viewQuestoes, simulados: viewSimulados, simulado: viewSimulado, flashcards: viewFlashcards, cronograma: viewCronograma, conquistas: viewConquistas, marcacoes: viewMarcacoes, notas: viewNotas, nota: viewNota, perfil: viewPerfil, busca: viewBusca, caderno: viewCaderno };
   const banner = v.firstChild; const res = (map[r] || viewHoje)(v, arg, params);
@@ -959,6 +973,7 @@ function renderConnect(v) {
   <div class="card" style="max-width:760px">
     ${hasHandle ? `<div class="banner">A pasta <b>${esc(FS.rootName)}</b> já foi escolhida antes. Clique para liberar o acesso de novo (o navegador pede essa confirmação a cada sessão).</div><button class="btn pri" id="recon">🔓 Reconectar a pasta ${esc(FS.rootName)}</button> ` : ''}
     <button class="btn ${hasHandle ? '' : 'pri'}" id="pick">📁 Escolher a pasta JUSCONC</button>
+    <button class="btn ${location.protocol === 'file:' ? '' : 'pri'}" id="gdbtn" style="margin-left:6px">☁️ Abrir pelo Google Drive</button>
     <label class="btn" style="margin-left:6px">📂 Selecionar pasta (somente leitura)<input type="file" id="dirin" webkitdirectory multiple style="display:none"></label>
     <p style="margin-top:14px"><b>No tablet ou no celular</b> (sem acesso à pasta inteira): <a class="btn sm" href="#/perfil">Restaurar backup</a> — seus dados vêm do arquivo de backup, e cada material abre escolhendo o arquivo no Google Drive.</p>
     <p class="small muted" style="margin-top:14px">"Escolher a pasta" permite que a plataforma salve automaticamente seus grifos, notas e progresso dentro de <i>JUSCONC/_plataforma</i> (assim você os encontra em outro computador). A opção "somente leitura" funciona em qualquer navegador, mas não grava na pasta; nesse caso use Perfil → Backup.</p>
@@ -966,6 +981,7 @@ function renderConnect(v) {
   if (hasHandle) $('#recon').onclick = async () => { if (await FS.reconnect()) await afterConnect(); else toast('Acesso não concedido'); };
   $('#pick').onclick = async () => { try { if (await FS.pick()) await afterConnect(); } catch (e) { if (e.name !== 'AbortError') toast('Erro: ' + e.message); } };
   $('#dirin').onchange = async e => { FS.fromInput(e.target.files); await afterConnect(); };
+  $('#gdbtn').onclick = async () => { if (location.protocol === 'file:') return toast('No computador use "Escolher a pasta". O Google Drive direto funciona pelo endereço do GitHub Pages (iPad, celular).', 6000); if (!gdCfg().clientId) return gdSettingsDialog(); try { await gdConnect(); } catch (e) { toast('Google Drive: ' + e.message, 6000); } };
 }
 async function afterConnect() { await checkFolderBackup(); await rescan(); }
 
@@ -1152,9 +1168,9 @@ async function openImgView(v, f) {
 async function addContentDialog() {
   const r = await modal(`<h3>＋ Inserir novos conteúdos</h3>
   <div class="grid g2">
-   <div class="card"><b>📄 Arquivos (PDF, Word, HTML, vídeo, imagem)</b><p class="small muted">${FS.mode === 'handle' && FS.canWrite ? 'Serão copiados para a pasta escolhida dentro de JUSCONC.' : 'Sem permissão de gravação: conecte a pasta com "Escolher a pasta" para copiar arquivos para ela.'}</p>
+   <div class="card"><b>📄 Arquivos (PDF, Word, HTML, vídeo, imagem)</b><p class="small muted">${FS.writable() ? 'Serão copiados para a pasta escolhida dentro de JUSCONC.' : 'Sem permissão de gravação: conecte a pasta com "Escolher a pasta" para copiar arquivos para ela.'}</p>
      <label class="f">Pasta de destino (dentro de ${esc(FS.rootName || 'JUSCONC')})</label><input type="text" id="dest" value="NOVOS CONTEÚDOS" list="dests" style="width:100%"><datalist id="dests">${[...new Set(CAT.map(f => f.path.split('/').slice(0, -1).join('/')).filter(Boolean))].map(d => `<option value="${esc(d)}">`).join('')}</datalist>
-     <input type="file" id="upf" multiple style="margin-top:10px"><button class="btn pri" id="upgo" style="margin-top:10px" ${FS.mode === 'handle' && FS.canWrite ? '' : 'disabled'}>Copiar para a pasta</button></div>
+     <input type="file" id="upf" multiple style="margin-top:10px"><button class="btn pri" id="upgo" style="margin-top:10px" ${FS.writable() ? '' : 'disabled'}>Copiar para a pasta</button></div>
    <div class="card"><b>✎ Nova anotação / apostila</b><p class="small muted">Texto livre com editor completo (cores, destaques, tabelas, imagens).</p><button class="btn" data-close="nota">Criar anotação</button>
      <hr style="border:0;border-top:1px solid var(--line);margin:14px 0"><b>⚖️ Nova lei</b><p class="small muted">Cole o texto de uma lei (ou importe .html/.txt/.docx).</p><button class="btn" data-close="lei">Incluir lei</button>
      <hr style="border:0;border-top:1px solid var(--line);margin:14px 0"><b>✍️ Questões e 🃏 flashcards</b><p class="small muted">Crie ou importe em lote.</p><button class="btn" data-close="q">Questões</button> <button class="btn" data-close="fc">Flashcards</button></div>
@@ -1234,6 +1250,7 @@ async function loadPdf(file) {
 async function pdfPageCount(path) {
   const f = CATMAP.get(path); const ck = path + '|' + (f ? f.size : '');
   if (D.meta.pages[ck]) return D.meta.pages[ck];
+  if (FS.mode === 'gdrive' && !(await DB.get('files', path).catch(() => null))) return Math.max(1, Math.round((f?.size || 400000) / 90000)); // estimativa sem baixar o arquivo inteiro
   try { const file = await FS.getFile(path); initPdfjs(); const first = new Uint8Array(await file.slice(0, Math.min(file.size, 1 << 18)).arrayBuffer());
     const tr = new pdfjsLib.PDFDataRangeTransport(file.size, first); tr.requestDataRange = (b, e) => { file.slice(b, e).arrayBuffer().then(buf => tr.onDataRange(b, new Uint8Array(buf))); };
     const doc = await pdfjsLib.getDocument({ range: tr, length: file.size, rangeChunkSize: 1 << 17, disableAutoFetch: true, disableStream: true, isEvalSupported: false }).promise;
@@ -1255,7 +1272,7 @@ async function openPdfView(v, f, startPage) {
    <div class="grp opt"><span class="gl">Formas</span><button class="tb" data-t="rect" title="Retângulo (R)">▭</button><button class="tb" data-t="ellipse" title="Círculo (O)">◯</button><button class="tb" data-t="arrow" title="Seta (A)">➚</button><button class="tb" data-t="line" title="Linha (L)">╱</button></div>
    <div class="grp"><span class="gl">Escrever</span><button class="tb" data-t="text" title="Texto (T)">T</button><button class="tb" data-t="note" title="Nota (N)">🗒</button><button class="tb" data-t="erase" title="Borracha (E)">⌫</button></div>
    <div class="grp" id="swatches">${COLORS.map(c => `<span class="sw" data-c="${c}" style="background:${c}"></span>`).join('')}<input type="color" id="cpick" title="Outra cor" style="width:26px;height:24px;border:0;padding:0;background:none"><select id="wsel" title="Espessura"><option value="1">fino</option><option value="2" selected>médio</option><option value="4">grosso</option><option value="8">extra</option></select></div>
-   <div class="grp"><button class="tb" data-a="panel" title="Marcações">☰ Marcações</button><button class="tb" data-a="find" title="Buscar no PDF (Ctrl+F)">🔎</button><button class="tb" data-a="tts" title="Ler em voz a partir desta página">🔊</button></div><div class="grp opt"><button class="tb" data-a="theme" title="Tema de leitura (normal, sépia, noturno)">🌓</button><button class="tb" data-a="totext" title="Converter em texto editável (mudar cores de todo o texto, editar)">✎ Texto editável</button><button class="tb" data-a="dlann" title="Baixar PDF com minhas anotações">⬇ PDF anotado</button></div><div class="grp"><button class="tb" data-a="more" title="Mostrar/ocultar mais ferramentas">⋯ Mais</button><button class="tb" data-a="focus" title="Modo foco: só o PDF na tela">⛶ Foco</button></div>
+   <div class="grp"><button class="tb" data-a="panel" title="Marcações">☰ Marcações</button><button class="tb" data-a="find" title="Buscar no PDF (Ctrl+F)">🔎</button><button class="tb" data-a="tts" title="Ler em voz a partir desta página">🔊</button></div><div class="grp opt"><button class="tb" data-a="theme" title="Tema de leitura (normal, sépia, noturno)">🌓</button><button class="tb" data-a="totext" title="Converter em texto editável (mudar cores de todo o texto, editar)">✎ Texto editável</button><button class="tb" data-a="dlann" title="Baixar PDF com minhas anotações">⬇ PDF anotado</button></div><div class="grp"><button class="tb ${D.settings.penOnly !== false ? 'on' : ''}" data-a="penonly" title="Caneta desenha e o dedo rola a página (iPad/tablet)">✋ Dedo rola</button><button class="tb" data-a="more" title="Mostrar/ocultar mais ferramentas">⋯ Mais</button><button class="tb" data-a="focus" title="Modo foco: só o PDF na tela">⛶ Foco</button></div>
   </div>
   <div class="rbody"><div class="pages read" id="pages" tabindex="0"></div><div class="rside hide" id="pside"></div></div>`;
   bindMatHeader(v, f);
@@ -1376,6 +1393,7 @@ function bindPdfEvents(v, pe) {
     if (a === 'totext') pdfToText();
     if (a === 'more') { $('#ptb').classList.toggle('min'); D.settings.tbFull = !$('#ptb').classList.contains('min'); save('settings'); }
     if (a === 'focus') toggleFocus();
+    if (a === 'penonly') { D.settings.penOnly = !penOnly(); save('settings'); b.classList.toggle('on', penOnly()); toast(penOnly() ? 'Caneta desenha; o dedo rola a página' : 'Dedo também desenha'); }
     if (a === 'dlann') exportAnnotatedPdf();
   });
   $('#cpick').oninput = e => { P.color = e.target.value; D.settings.lastColor = P.color; save('settings'); updateSwatches(); };
@@ -1386,7 +1404,7 @@ function bindPdfEvents(v, pe) {
   window.addEventListener('resize', debounce(() => { if (P.fit && P.doc) { const c = P.cur; P.scale = fitScale(); rerenderAll(); goPage(c, false); } }, 300));
   pe.addEventListener('pointerdown', pdfPointerDown);
   pe.addEventListener('pointermove', pdfPointerMove);
-  pe.addEventListener('pointerup', pdfPointerUp);
+  pe.addEventListener('pointerup', pdfPointerUp); pe.addEventListener('pointercancel', pdfPointerUp);
   pe.addEventListener('click', pdfClick);
   pe.addEventListener('wheel', e => { if (e.ctrlKey) { e.preventDefault(); setZoom(P.scale * (e.deltaY < 0 ? 1.1 : 1 / 1.1)); } }, { passive: false });
   document.addEventListener('keydown', pdfKeys);
@@ -1407,28 +1425,37 @@ function pdfKeys(e) {
 }
 function pdfUndo() { if (!P.undo.length) return; P.redo.push(JSON.stringify(P.anns)); P.anns = JSON.parse(P.undo.pop()); setAnn(P.key, P.anns.slice()); for (const i of P.rendered) drawAnns(i); refreshPanel(); }
 function pdfRedo() { if (!P.redo.length) return; P.undo.push(JSON.stringify(P.anns)); P.anns = JSON.parse(P.redo.pop()); setAnn(P.key, P.anns.slice()); for (const i of P.rendered) drawAnns(i); refreshPanel(); }
+function penOnly() { return D.settings.penOnly !== false; }
+function caretAt(x, y) { if (document.caretRangeFromPoint) return document.caretRangeFromPoint(x, y); const p = document.caretPositionFromPoint?.(x, y); if (!p) return null; const r = document.createRange(); r.setStart(p.offsetNode, p.offset); return r; }
 function pdfPointerDown(e) {
   const t = P.tool; if (e.button !== 0) return;
+  const pe = $('#pages');
+  // caneta (Apple Pencil/S Pen) desenha; o dedo rola a página
+  if (e.pointerType === 'touch' && t !== 'read' && penOnly()) { drag = { pan: true, x: e.clientX, y: e.clientY, st: pe.scrollTop, sl: pe.scrollLeft }; return; }
   const i = pageAt(e.clientX, e.clientY); if (!i) return;
+  if (['hl', 'ul', 'st'].includes(t) && e.pointerType !== 'mouse') { drag = { textsel: true, x0: e.clientX, y0: e.clientY }; e.preventDefault(); return; }
   if (t === 'erase') { eraseAt(e.clientX, e.clientY); drag = { erase: true }; e.preventDefault(); return; }
   if (t === 'sel') { const g = e.target.closest && e.target.closest('svg.ann .a'); if (g) { const id = g.dataset.id; selectAnn(id); const [x, y] = toPage(i, e.clientX, e.clientY); drag = { move: id, page: i, x, y, snap: JSON.stringify(P.anns), moved: false }; e.preventDefault(); } else selectAnn(null); return; }
   if (['ink', 'mark', 'rect', 'ellipse', 'arrow', 'line'].includes(t)) {
     const [x, y] = toPage(i, e.clientX, e.clientY); const svg = P.pages[i].querySelector('svg.ann'); if (!svg) return;
     drag = { page: i, a: t === 'ink' || t === 'mark' ? { type: t, page: i, color: P.color, width: P.width, pts: [[+x.toFixed(1), +y.toFixed(1)]] } : { type: t, page: i, color: P.color, width: P.width, x1: x, y1: y, x2: x, y2: y }, svg, tmp: null };
-    e.target.setPointerCapture?.(e.pointerId); e.preventDefault();
+    try { e.target.setPointerCapture?.(e.pointerId); } catch { } e.preventDefault();
   }
 }
 function pdfPointerMove(e) {
   if (!drag) return;
+  if (drag.pan) { const pe = $('#pages'); pe.scrollTop = drag.st - (e.clientY - drag.y); pe.scrollLeft = drag.sl - (e.clientX - drag.x); return; }
+  if (drag.textsel) { const a = caretAt(drag.x0, drag.y0), b = caretAt(e.clientX, e.clientY); if (a && b) { const s = getSelection(); try { const fwd = a.compareBoundaryPoints(Range.START_TO_START, b) <= 0; s.setBaseAndExtent(fwd ? a.startContainer : b.startContainer, fwd ? a.startOffset : b.startOffset, fwd ? b.startContainer : a.startContainer, fwd ? b.startOffset : a.startOffset); } catch { } } e.preventDefault(); return; }
   if (drag.erase) { eraseAt(e.clientX, e.clientY); return; }
   if (drag.move) { const a = P.anns.find(z => z.id === drag.move); if (!a) return; const [x, y] = toPage(drag.page, e.clientX, e.clientY); const dx = x - drag.x, dy = y - drag.y; drag.x = x; drag.y = y; drag.moved = true; moveAnn(a, dx, dy); drawAnns(a.page); closePopups(); return; }
   const [x, y] = toPage(drag.page, e.clientX, e.clientY); const a = drag.a;
-  if (a.pts) a.pts.push([+x.toFixed(1), +y.toFixed(1)]); else { a.x2 = x; a.y2 = y; if (e.shiftKey) { if (a.type === 'rect' || a.type === 'ellipse') { const s = Math.max(Math.abs(a.x2 - a.x1), Math.abs(a.y2 - a.y1)); a.x2 = a.x1 + Math.sign(a.x2 - a.x1 || 1) * s; a.y2 = a.y1 + Math.sign(a.y2 - a.y1 || 1) * s; } else { if (Math.abs(a.x2 - a.x1) > Math.abs(a.y2 - a.y1)) a.y2 = a.y1; else a.x2 = a.x1; } } }
+  if (a.pts) { const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : []; for (const ce of (evs.length ? evs : [e])) { const [cx, cy] = toPage(drag.page, ce.clientX, ce.clientY); a.pts.push([+cx.toFixed(1), +cy.toFixed(1)]); } } else { a.x2 = x; a.y2 = y; if (e.shiftKey) { if (a.type === 'rect' || a.type === 'ellipse') { const s = Math.max(Math.abs(a.x2 - a.x1), Math.abs(a.y2 - a.y1)); a.x2 = a.x1 + Math.sign(a.x2 - a.x1 || 1) * s; a.y2 = a.y1 + Math.sign(a.y2 - a.y1 || 1) * s; } else { if (Math.abs(a.x2 - a.x1) > Math.abs(a.y2 - a.y1)) a.y2 = a.y1; else a.x2 = a.x1; } } }
   if (drag.tmp) drag.tmp.remove(); drag.tmp = annNode(a); drag.svg.appendChild(drag.tmp);
 }
 function pdfPointerUp() {
   if (!drag) return; const d = drag; drag = null;
-  if (d.erase) return;
+  if (d.erase || d.pan) return;
+  if (d.textsel) { const s = selectionRectsByPage(); if (s) createTextMarks(P.tool, s, P.tool === 'hl' ? P.color : (P.color === '#ffeb3b' ? '#d32f2f' : P.color)); getSelection().removeAllRanges(); return; }
   if (d.move) { if (d.moved) { P.undo.push(d.snap); P.redo = []; setAnn(P.key, P.anns.slice()); refreshPanel(); selectAnn(d.move); } return; }
   if (d.tmp) d.tmp.remove(); const a = d.a;
   if (a.pts && a.pts.length < 2) return; if (!a.pts && Math.hypot(a.x2 - a.x1, a.y2 - a.y1) < 3) return;
@@ -2809,10 +2836,10 @@ function viewPerfil(v) {
    <label class="f">Tamanho da letra nos documentos</label><input type="range" id="pdfs" min="12" max="26" value="${D.settings.docfs}">
    <div style="margin-top:10px"><label><input type="checkbox" id="pdark" ${D.settings.dark ? 'checked' : ''}> Modo noturno</label></div></div>
   <div class="card"><h3 style="margin-top:0">Pasta de estudos</h3><p>${FS.mode ? `Conectada: <b>${esc(FS.rootName)}</b> (${FS.mode === 'handle' ? (FS.canWrite ? 'leitura e gravação' : 'somente leitura') : 'somente leitura (seleção)'}) · ${CAT.length} materiais` : 'Nenhuma pasta conectada'}</p>
-   <div class="row"><button class="btn" id="prs">🔄 Atualizar lista de arquivos</button><button class="btn" id="pch">📁 Trocar / reconectar pasta</button></div>
-   <h3>Backup dos seus dados</h3><p class="small muted">Grifos, notas, progresso, cronograma, flashcards, questões, simulados e textos editados. ${FS.mode === 'handle' && FS.canWrite ? 'São salvos automaticamente em JUSCONC/_plataforma (sincroniza pelo Google Drive).' : ''} ${D.settings.lastBackup ? 'Último salvamento na pasta: ' + fmtDT(D.settings.lastBackup) : ''}</p>
+   <div class="row"><button class="btn" id="prs">🔄 Atualizar lista de arquivos</button><button class="btn" id="pch">📁 Trocar / reconectar pasta</button><button class="btn" id="pgd">☁️ Google Drive</button><button class="btn" id="pclr">🧹 Apagar cópias de arquivos deste aparelho</button></div>
+   <h3>Backup dos seus dados</h3><p class="small muted">Grifos, notas, progresso, cronograma, flashcards, questões, simulados e textos editados. ${FS.writable() ? 'São salvos automaticamente em JUSCONC/_plataforma (sincroniza pelo Google Drive).' : ''} ${D.settings.lastBackup ? 'Último salvamento na pasta: ' + fmtDT(D.settings.lastBackup) : ''}</p>
    <label><input type="checkbox" id="pab" ${D.settings.autoBackup ? 'checked' : ''}> Salvar automaticamente na pasta</label>
-   <div class="row" style="margin-top:10px"><button class="btn" id="pbk">⬇ Baixar backup completo</button><label class="btn">⬆ Restaurar backup<input type="file" id="prest" accept=".json" style="display:none"></label><button class="btn" id="pnow" ${FS.mode === 'handle' && FS.canWrite ? '' : 'disabled'}>💾 Salvar na pasta agora</button></div></div>
+   <div class="row" style="margin-top:10px"><button class="btn" id="pbk">⬇ Baixar backup completo</button><label class="btn">⬆ Restaurar backup<input type="file" id="prest" accept=".json" style="display:none"></label><button class="btn" id="pnow" ${FS.writable() ? '' : 'disabled'}>💾 Salvar na pasta agora</button></div></div>
   <div class="card"><h3 style="margin-top:0">Leitor em voz</h3><p class="small muted">Voz, velocidade e dicionário de pronúncia (art. → artigo, STF, CPC…).</p><button class="btn" id="ptts">⚙ Ajustes do leitor</button></div>
   <div class="card"><h3 style="margin-top:0">Cursos</h3><p class="small muted">Renomeie e reordene os cursos da página inicial. Ocultar não apaga arquivos.</p>${[...new Set(CAT.map(f => f.col))].map(c => `<div class="row" style="margin:4px 0"><span style="flex:1">${esc(colTitle(c))}</span><label class="small"><input type="checkbox" data-hide="${esc(c)}" ${D.settings.collections[c]?.hidden ? 'checked' : ''}> ocultar</label><input type="number" data-ord="${esc(c)}" value="${D.settings.collections[c]?.order ?? ''}" placeholder="ordem" style="width:70px"></div>`).join('')}</div>
   <div class="card"><h3 style="margin-top:0">Zona de cuidado</h3><button class="btn danger" id="pwipe">Apagar todos os dados deste navegador</button><p class="small muted">Não apaga os arquivos da pasta nem o backup em _plataforma.</p></div></div>`;
@@ -2822,7 +2849,8 @@ function viewPerfil(v) {
   $('#pdfs').oninput = e => { D.settings.docfs = +e.target.value; save('settings'); applySettings(); };
   $('#pdark').onchange = e => { D.settings.dark = e.target.checked; save('settings'); applySettings(); };
   $('#ph').onchange = e => { const f = e.target.files[0]; if (!f) return; const img = new Image(); img.onload = () => { const cv = document.createElement('canvas'); const s = 160; cv.width = cv.height = s; const k = Math.max(s / img.width, s / img.height); cv.getContext('2d').drawImage(img, (s - img.width * k) / 2, (s - img.height * k) / 2, img.width * k, img.height * k); D.settings.photo = cv.toDataURL('image/jpeg', .85); save('settings'); applySettings(); addXp('profile'); route(); }; img.src = URL.createObjectURL(f); };
-  $('#prs').onclick = () => rescan(); $('#pch').onclick = () => { FS.mode = null; route(); };
+  $('#prs').onclick = () => rescan(); $('#pgd').onclick = gdSettingsDialog;
+  $('#pclr').onclick = async () => { if (await confirmBox('Apagar as cópias de PDFs e outros arquivos guardadas neste navegador? Os originais e seus dados não são afetados.', 'Apagar cópias')) { await DB.clear('files'); FS.pieces.clear(); toast('Cópias apagadas'); } }; $('#pch').onclick = () => { FS.mode = null; route(); };
   $('#pab').onchange = e => { D.settings.autoBackup = e.target.checked; save('settings'); };
   $('#pbk').onclick = async () => { const d = await exportAll(true); download(new Blob([JSON.stringify(d)], { type: 'application/json' }), 'backup_plataforma_' + today() + '.json'); };
   $('#prest').onchange = async e => { try { const st = toastSticky('Lendo o backup…'); const o = JSON.parse(await e.target.files[0].text()); st.remove(); if (!await confirmBox('Restaurar este backup? Os dados atuais deste navegador serão substituídos.', 'Restaurar', true)) return; await importAll(o); await loadData(); if (D.catalog?.files?.length) buildCatalog(D.catalog.files); await loadLaws(); applySettings(); updateTopChips(); const s = IMPORT_SUMMARY || {}; await modal(`<h3>Backup restaurado</h3><p>Vieram: ${s.files || 0} materiais da lista, progresso de ${s.progress || 0}, marcações em ${s.ann || 0} PDFs, ${s.docs || 0} textos editados, ${s.notes || 0} anotações, ${s.cards || 0} flashcards, ${s.questions || 0} questões e ${s.crono || 0} cronograma(s).</p>${FS.mode ? '' : '<p class="small">Neste aparelho a pasta não está conectada: os materiais aparecem na lista e cada arquivo abre escolhendo-o no Google Drive na primeira vez. Os textos das leis vêm dos arquivos LEGIS_textos_*.json — importe-os em Legislação → “Importar textos”.</p>'}<div class="acts"><button class="btn pri" data-close="ok">OK</button></div>`); location.hash = '#/hoje'; route(); } catch (er) { $$('.toast').forEach(t => t.remove()); toast('Erro ao restaurar: ' + er.message, 6000); } };
@@ -2835,12 +2863,16 @@ function viewPerfil(v) {
 /* ===================== INÍCIO ===================== */
 async function boot() {
   try { await DB.open(); } catch (e) { document.body.innerHTML = '<p style="padding:30px">Não foi possível abrir o armazenamento do navegador: ' + esc(e.message) + '</p>'; return; }
-  await loadData(); TTS.init(); shell();
+  await loadData(); TTS.init();
+  if (D.settings.sideOpenSet !== true && (matchMedia('(pointer:coarse)').matches || innerWidth < 1200)) { D.settings.sideOpen = false; D.settings.sideOpenSet = true; save('settings'); }
+  shell();
   if (D.settings.tts.engine === 'faber') setTimeout(() => FABER.load().catch(e => console.warn('faber', e.message)), 1500); // pré-carrega a voz para começar sem espera
   if (D.catalog.files?.length) { buildCatalog(D.catalog.files); FS.rootName = D.catalog.root; loadLaws().catch(() => { }); }
   const st = await FS.restoreHandle();
   if (st === 'ok') { route(); await checkFolderBackup(); await rescan(true); }
+  else if (gdCfg().folderId && location.protocol !== 'file:' && gdRestoreToken()) { GD.folderId = gdCfg().folderId; FS.mode = 'gdrive'; FS.canWrite = true; FS.rootName = gdCfg().folderName; route(); try { const list = await gdScan(); D.catalog.files = list; await checkFolderBackup(); await rescan(true, list); } catch (e) { FS.mode = null; toast('Google Drive: ' + e.message, 6000); route(); } }
   else { FS.mode = null; route(); }
+  document.addEventListener('pointerdown', () => { if (ttsEngine() === 'faber' && FABER.ctx && FABER.ctx.state !== 'running' && !TTS.paused) FABER.ctx.resume(); }, { passive: true, capture: true });
   setInterval(() => { if (dirtyBackup) doBackup().catch(() => { }); }, 60000);
   document.addEventListener('visibilitychange', () => { if (document.hidden) { flushSaves(); doBackup().catch(() => { }); } });
 }
@@ -2986,13 +3018,15 @@ async function faberSetupDialog() {
   await modal(`<h3>🎙️ Voz Faber (Piper)</h3>
   <p>A voz Faber roda inteiramente no seu computador, sem internet. ${has ? '<b>Os arquivos da voz já estão guardados neste navegador.</b>' : 'Na primeira vez, escolha a pasta do seu Leitor em Voz (<i>06 EXTENSOES/leitor-em-voz-sem-pastas</i>). A plataforma copia os arquivos necessários para o armazenamento do navegador, uma única vez (cerca de 92 MB).'}</p>
   <p class="small muted">Arquivos usados: ${Object.values(FABER_FILES).join(', ')}.</p>
-  <div class="row"><button class="btn pri" id="fbpick">📁 Escolher a pasta da voz</button><label class="btn">📂 Selecionar a pasta (alternativa)<input type="file" id="fbin" webkitdirectory multiple style="display:none"></label>${has ? '<button class="btn" id="fbtest">▶ Testar a voz</button><button class="btn danger" id="fbdel">Apagar arquivos da voz</button>' : ''}</div>
+  <div class="row"><button class="btn pri" id="fbpick">📁 Escolher a pasta da voz</button><label class="btn">📂 Selecionar a pasta (alternativa)<input type="file" id="fbin" webkitdirectory multiple style="display:none"></label><label class="btn">📄 Selecionar os 5 arquivos (iPad)<input type="file" id="fbfiles" multiple style="display:none"></label>${FS.mode === 'gdrive' ? '<button class="btn pri" id="fbgd">☁️ Baixar a voz do Google Drive</button>' : ''}${has ? '<button class="btn" id="fbtest">▶ Testar a voz</button><button class="btn danger" id="fbdel">Apagar arquivos da voz</button>' : ''}</div>
   <p class="small" id="fbmsg" style="margin-top:10px">${FABER.state === 'ready' ? 'Voz pronta (carregou em ' + (FABER.loadMs / 1000).toFixed(1) + ' s).' : esc(FABER.msg || '')}</p>
   <div class="acts"><button class="btn" data-close="null">Fechar</button></div>`, {
     onOpen(m) {
       const msg = t => $('#fbmsg', m).textContent = t;
       const after = async () => { msg('Arquivos copiados. Preparando a voz…'); D.settings.tts.engine = 'faber'; save('settings'); try { await FABER.load(); msg('Voz Faber pronta! Carregou em ' + (FABER.loadMs / 1000).toFixed(1) + ' s.'); TTS.showBar && TTS.bar && TTS.showBar(); } catch (e) { msg('Erro: ' + e.message); } };
       $('#fbpick', m).onclick = async () => { try { if (!window.showDirectoryPicker) return msg('Use a opção alternativa.'); const d = await window.showDirectoryPicker({ id: 'vozfaber', mode: 'read' }); msg('Copiando os arquivos…'); await FABER.setupFromHandle(d); await after(); } catch (e) { if (e.name !== 'AbortError') msg('Erro: ' + e.message); } };
+      $('#fbfiles', m).onchange = async e => { try { msg('Copiando os arquivos…'); await FABER.setupFromFiles([...e.target.files]); await after(); } catch (er) { msg('Erro: ' + er.message + ' — selecione juntos os 5 arquivos (no app Arquivos: Selecionar → marcar os 5).'); } };
+      const gdb = $('#fbgd', m); if (gdb) gdb.onclick = async () => { try { await gdFaberFromDrive(msg); await after(); } catch (er) { msg('Erro: ' + er.message); } };
       $('#fbin', m).onchange = async e => { try { msg('Copiando os arquivos…'); await FABER.setupFromFiles([...e.target.files]); await after(); } catch (er) { msg('Erro: ' + er.message); } };
       const t = $('#fbtest', m); if (t) t.onclick = () => { D.settings.tts.engine = 'faber'; save('settings'); TTS.speakPlain('Esta é a voz Faber. Nos termos do art. 5º da Constituição Federal, todos são iguais perante a lei.', 'Teste da voz'); };
       const dl = $('#fbdel', m); if (dl) dl.onclick = async () => { for (const k in FABER_FILES) await DB.del('cache', 'faber:' + k); if (FABER.worker) FABER.worker.terminate(); Object.assign(FABER, { worker: null, readyP: null, state: 'off' }); D.settings.tts.engine = 'sistema'; save('settings'); msg('Arquivos da voz apagados.'); };
@@ -3235,6 +3269,113 @@ function cadItem(x) {
   const box = `<div style="margin-top:10px"><b class="small">Meus comentários</b>${notes}<div class="noprint"><textarea data-k="${esc(key)}" placeholder="Por que errei, qual a regra correta, como lembrar…" style="min-height:54px;margin-top:6px"></textarea><div class="row" style="margin-top:6px"><button class="btn sm pri" data-ca="add" data-k="${esc(key)}">Adicionar comentário</button><button class="btn sm" data-ca="ai" data-k="${esc(key)}">🤖 Explicar com IA</button>${x.kind === 'q' ? `<button class="btn sm" data-ca="redo" data-k="${esc(key)}">🔁 Refazer</button>` : `<button class="btn sm" data-ca="open" data-k="${esc(key)}">📄 Ver no PDF</button><button class="btn sm" data-ca="res" data-k="${esc(key)}">✎ Anotar o assunto</button>`}<button class="btn sm" data-ca="mast" data-k="${esc(key)}">✓ Já domino</button></div></div></div>`;
   if (x.kind === 'q') { const q = x.q; return `<div class="card"><div class="small muted">${q.banca ? esc(q.banca) + ' · ' : ''}${q.tema ? esc(q.tema) + ' · ' : ''}errei em ${fmtD(x.last.d)}${D.qans[q.id]?.hist.length > 1 ? ' · ' + D.qans[q.id].hist.length + ' tentativas' : ''}</div><div style="white-space:pre-wrap;margin:6px 0;text-align:justify">${esc(q.enun)}</div>${q.tipo !== 'ce' ? `<div class="small">${q.alts.map((t, i) => `<div style="${LET[i] === q.correta ? 'color:var(--ok);font-weight:600' : LET[i] === x.last.alt ? 'color:var(--danger);text-decoration:line-through' : ''}">${LET[i]}) ${esc(t)}</div>`).join('')}</div>` : ''}<div style="margin-top:6px"><span class="tag">Correta: ${q.correta}</span> <span class="tag red">Você marcou: ${x.last.alt}${x.last.chute ? ' (chute)' : ''}</span></div>${q.coment ? `<details style="margin-top:6px"><summary class="small">Comentário da questão</summary><div class="small" style="white-space:pre-wrap">${esc(q.coment)}</div></details>` : ''}${box}</div>`; }
   return `<div class="card"><div class="small muted">Simulado: ${esc(x.sim.name)} · questão ${x.n}${x.att?.ts ? ' · ' + fmtD(new Date(x.att.ts)) : ''}</div>${n.resumo ? `<div style="white-space:pre-wrap;margin:6px 0">${esc(n.resumo)}</div>` : ''}<div style="margin-top:4px"><span class="tag">Correta: ${x.correct}</span> <span class="tag red">Você marcou: ${x.marked || '—'}${x.chute ? ' (chute)' : ''}</span></div>${box}</div>`;
+}
+
+/* ===================== Google Drive direto (iPad, celular e qualquer navegador) ===================== */
+// Lê a pasta JUSCONC direto do Google Drive: sem escolher arquivo por arquivo. Os dados (grifos, progresso…)
+// são salvos em JUSCONC/_plataforma/meus_dados.json — o mesmo arquivo usado no computador, então tudo sincroniza.
+const GD = { token: null, exp: 0, tc: null, folderId: null, map: new Map(), dirs: new Map(), gisP: null };
+const GD_SCOPE = 'https://www.googleapis.com/auth/drive';
+const GDAPI = 'https://www.googleapis.com/drive/v3';
+function gdCfg() { return D.settings.gdrive || (D.settings.gdrive = { clientId: '', folderId: '', folderName: 'JUSCONC' }); }
+function gdLoadGis() {
+  if (GD.gisP) return GD.gisP;
+  GD.gisP = new Promise((res, rej) => { if (window.google?.accounts?.oauth2) return res(); const s = document.createElement('script'); s.src = 'https://accounts.google.com/gsi/client'; s.async = true; s.onload = () => res(); s.onerror = () => { GD.gisP = null; rej(new Error('Não foi possível carregar o login do Google (verifique a internet).')); }; document.head.appendChild(s); });
+  return GD.gisP;
+}
+async function gdSignIn(prompt = '') {
+  const c = gdCfg(); if (!c.clientId) throw new Error('Informe o ID do cliente OAuth do Google (Perfil → Google Drive).');
+  if (location.protocol === 'file:') throw new Error('O login do Google não funciona com o arquivo aberto direto do computador. Use o endereço do GitHub Pages.');
+  await gdLoadGis();
+  return new Promise((res, rej) => {
+    GD.tc = google.accounts.oauth2.initTokenClient({ client_id: c.clientId, scope: GD_SCOPE, callback: r => { if (r.error) return rej(new Error(r.error_description || r.error)); GD.token = r.access_token; GD.exp = Date.now() + (r.expires_in - 60) * 1000; sessionStorage.setItem('gdtok', JSON.stringify({ t: GD.token, e: GD.exp })); res(); }, error_callback: e => rej(new Error(e.message || e.type || 'login cancelado')) });
+    GD.tc.requestAccessToken({ prompt });
+  });
+}
+function gdRestoreToken() { try { const o = JSON.parse(sessionStorage.getItem('gdtok') || 'null'); if (o && o.e > Date.now()) { GD.token = o.t; GD.exp = o.e; return true; } } catch { } return false; }
+async function gdFetch(url, opt = {}, retry = true) {
+  if (!GD.token || Date.now() > GD.exp) { if (!retry) throw new Error('Sessão do Google expirada'); await gdSignIn(''); }
+  const r = await fetch(url, { ...opt, headers: { ...(opt.headers || {}), Authorization: 'Bearer ' + GD.token } });
+  if (r.status === 401 && retry) { GD.token = null; await gdSignIn(''); return gdFetch(url, opt, false); }
+  if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.error?.message || 'Google Drive: HTTP ' + r.status); }
+  return r;
+}
+async function gdList(q, fields = 'nextPageToken,files(id,name,mimeType,size,modifiedTime,parents)') {
+  const out = []; let tok = '';
+  do { const r = await gdFetch(`${GDAPI}/files?q=${encodeURIComponent(q)}&fields=${encodeURIComponent(fields)}&pageSize=1000&supportsAllDrives=true&includeItemsFromAllDrives=true${tok ? '&pageToken=' + tok : ''}`); const j = await r.json(); out.push(...j.files); tok = j.nextPageToken || ''; } while (tok);
+  return out;
+}
+async function gdFindFolders(name) { return gdList(`name='${name.replace(/'/g, "\\'")}' and mimeType='application/vnd.google-apps.folder' and trashed=false`); }
+async function gdScan(onProgress) {
+  GD.map.clear(); GD.dirs.clear(); GD.dirs.set('', GD.folderId);
+  const out = []; const queue = [['', GD.folderId]]; let n = 0, active = 0;
+  const worker = async () => { for (;;) { if (!queue.length) { if (!active) return; await sleep(40); continue; } const [base, id] = queue.shift(); active++; try { const items = await gdList(`'${id}' in parents and trashed=false`); for (const it of items) { const p = base ? base + '/' + it.name : it.name; if (it.mimeType === 'application/vnd.google-apps.folder') { GD.dirs.set(p, it.id); queue.push([p, it.id]); } else if (!it.mimeType.startsWith('application/vnd.google-apps')) { const mt = Date.parse(it.modifiedTime) || 0; GD.map.set(p, { id: it.id, size: +it.size || 0, mtime: mt }); out.push({ path: p, size: +it.size || 0, mtime: mt }); n++; } } if (onProgress) onProgress(n); } finally { active--; } } };
+  // várias pastas em paralelo
+  const ws = []; for (let k = 0; k < 6; k++) ws.push(worker()); await Promise.all(ws);
+  return out;
+}
+async function gdGetFile(path) {
+  const m = GD.map.get(path); if (!m) { const e = new Error('Arquivo não encontrado no Drive: ' + path); e.notHere = true; throw e; }
+  const cached = await DB.get('files', path).catch(() => null);
+  if (cached && cached.mtime === m.mtime) return new File([cached.blob], path.split('/').pop(), { lastModified: m.mtime, type: cached.blob.type });
+  const big = m.size > 3e6; const st = big ? toastSticky('Baixando do Google Drive… ' + fmtBytes(m.size)) : null;
+  try {
+    const r = await gdFetch(`${GDAPI}/files/${m.id}?alt=media&supportsAllDrives=true`);
+    let blob;
+    if (st && r.body && m.size) { const rd = r.body.getReader(); const parts = []; let got = 0; for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; st.textContent = `Baixando do Google Drive… ${Math.round(got / m.size * 100)}%`; } blob = new Blob(parts, { type: r.headers.get('content-type') || '' }); }
+    else blob = await r.blob();
+    if (D.settings.gdCache !== false && !path.startsWith(INTERNAL + '/') && !/^LEGIS_textos/.test(path)) DB.put('files', path, { blob, mtime: m.mtime, name: path.split('/').pop() }).catch(() => { });
+    return new File([blob], path.split('/').pop(), { lastModified: m.mtime, type: blob.type });
+  } finally { st && st.remove(); }
+}
+async function gdEnsureDir(dirPath) {
+  if (GD.dirs.has(dirPath)) return GD.dirs.get(dirPath);
+  const parts = dirPath.split('/'); const parentPath = parts.slice(0, -1).join('/'); const parent = await gdEnsureDir(parentPath);
+  const r = await gdFetch(`${GDAPI}/files?supportsAllDrives=true&fields=id`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: parts[parts.length - 1], mimeType: 'application/vnd.google-apps.folder', parents: [parent] }) });
+  const id = (await r.json()).id; GD.dirs.set(dirPath, id); return id;
+}
+async function gdWriteFile(path, data) {
+  const blob = data instanceof Blob ? data : new Blob([data]); const m = GD.map.get(path);
+  if (m) { const r = await gdFetch(`https://www.googleapis.com/upload/drive/v3/files/${m.id}?uploadType=media&supportsAllDrives=true&fields=id,modifiedTime,size`, { method: 'PATCH', body: blob }); const j = await r.json(); m.mtime = Date.parse(j.modifiedTime) || Date.now(); m.size = +j.size || blob.size; return; }
+  const dir = path.split('/').slice(0, -1).join('/'); const parent = await gdEnsureDir(dir);
+  const meta = { name: path.split('/').pop(), parents: [parent] }; const fd = new FormData();
+  fd.append('metadata', new Blob([JSON.stringify(meta)], { type: 'application/json' })); fd.append('file', blob);
+  const r = await gdFetch(`https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&supportsAllDrives=true&fields=id,modifiedTime,size`, { method: 'POST', body: fd }); const j = await r.json();
+  GD.map.set(path, { id: j.id, size: +j.size || blob.size, mtime: Date.parse(j.modifiedTime) || Date.now() });
+}
+async function gdConnect() {
+  const c = gdCfg();
+  await gdSignIn(GD.token ? '' : 'select_account');
+  if (!c.folderId) {
+    const fs = await gdFindFolders(c.folderName || 'JUSCONC'); if (!fs.length) throw new Error(`Não encontrei no seu Drive uma pasta chamada "${c.folderName || 'JUSCONC'}".`);
+    let pick = fs[0];
+    if (fs.length > 1) { const names = await Promise.all(fs.map(async f => { try { const p = f.parents?.[0] ? (await (await gdFetch(`${GDAPI}/files/${f.parents[0]}?fields=name`)).json()).name : ''; return (p ? p + ' / ' : '') + f.name; } catch { return f.name; } })); const r = await modal(`<h3>Qual pasta ${esc(c.folderName)}?</h3>${fs.map((f, i) => `<button class="btn" style="display:block;margin:6px 0" data-close="${i}">${esc(names[i])}</button>`).join('')}`); if (r === null) throw new Error('Nenhuma pasta escolhida'); pick = fs[+r]; }
+    c.folderId = pick.id; save('settings');
+  }
+  GD.folderId = c.folderId; FS.mode = 'gdrive'; FS.canWrite = true; FS.rootName = c.folderName || 'JUSCONC';
+  const list = await gdScan(); D.catalog.files = list; await checkFolderBackup(); await rescan(true, list);
+}
+async function gdFaberFromDrive(msg) {
+  const out = {};
+  for (const k in FABER_FILES) { msg && msg('Procurando ' + FABER_FILES[k] + '…'); const fs = await gdList(`name='${FABER_FILES[k]}' and trashed=false`); if (!fs.length) throw new Error('Não encontrei ' + FABER_FILES[k] + ' no seu Google Drive'); const f = fs.sort((a, b) => (Date.parse(b.modifiedTime) || 0) - (Date.parse(a.modifiedTime) || 0))[0]; msg && msg('Baixando ' + FABER_FILES[k] + (f.size ? ' (' + fmtBytes(+f.size) + ')' : '') + '…'); const r = await gdFetch(`${GDAPI}/files/${f.id}?alt=media&supportsAllDrives=true`); out[k] = await r.blob(); }
+  for (const k in out) await DB.put('cache', 'faber:' + k, out[k]);
+}
+async function gdSettingsDialog() {
+  const c = gdCfg();
+  await modal(`<h3>☁️ Google Drive</h3>
+  <p class="small">Com o Google Drive conectado, a plataforma abre os arquivos da pasta <b>${esc(c.folderName || 'JUSCONC')}</b> direto do Drive (no iPad, no celular ou em qualquer computador), sem escolher arquivo por arquivo, e salva seus grifos e progresso no mesmo backup usado no computador.</p>
+  <details ${c.clientId ? '' : 'open'}><summary class="small"><b>Como obter o ID do cliente (uma vez só)</b></summary><ol class="small"><li>Em <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">console.cloud.google.com → APIs e serviços → Credenciais</a>, use a credencial OAuth que você já tem (tipo “Aplicativo da Web”) ou crie uma.</li><li>Em “Origens JavaScript autorizadas”, inclua <code>${esc(location.origin === 'null' ? 'https://robsonchiavon1984-coder.github.io' : location.origin)}</code>.</li><li>Em “Biblioteca”, ative a <i>Google Drive API</i>. Na “Tela de consentimento OAuth”, deixe em modo de teste e adicione seu e-mail como usuário de teste.</li><li>Copie o “ID do cliente” (termina em <code>.apps.googleusercontent.com</code>) e cole abaixo.</li></ol></details>
+  <label class="f">ID do cliente OAuth</label><input type="text" id="gdcid" style="width:100%" value="${esc(c.clientId)}" placeholder="123…apps.googleusercontent.com">
+  <label class="f">Nome da pasta de estudos no Drive</label><input type="text" id="gdfn" style="width:100%" value="${esc(c.folderName || 'JUSCONC')}">
+  <label style="display:block;margin-top:10px" class="small"><input type="checkbox" id="gdcache" ${D.settings.gdCache !== false ? 'checked' : ''}> Guardar neste aparelho uma cópia dos arquivos já abertos (abrem mais rápido e sem internet)</label>
+  <p class="small" id="gdmsg"></p>
+  <div class="acts">${c.folderId ? '<button class="btn" id="gdreset">Trocar de pasta</button>' : ''}<button class="btn" data-close="null">Fechar</button><button class="btn pri" id="gdgo">Conectar ao Google Drive</button></div>`, {
+    onOpen(m, close) {
+      const msg = t => $('#gdmsg', m).textContent = t;
+      const rs = $('#gdreset', m); if (rs) rs.onclick = () => { c.folderId = ''; save('settings'); msg('Ao conectar, escolha a pasta novamente.'); };
+      $('#gdgo', m).onclick = async () => { c.clientId = $('#gdcid', m).value.trim(); const fn = $('#gdfn', m).value.trim() || 'JUSCONC'; if (fn !== c.folderName) c.folderId = ''; c.folderName = fn; D.settings.gdCache = $('#gdcache', m).checked; save('settings'); try { msg('Conectando…'); await gdConnect(); close('ok'); } catch (e) { msg('Erro: ' + e.message); } };
+    }
+  });
 }
 
 </script>

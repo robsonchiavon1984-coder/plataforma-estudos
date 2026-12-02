@@ -2190,8 +2190,10 @@ const TTS = {
   remember() { const s = TTS.src; if (s?.memKey) { D.settings.tts.pos = D.settings.tts.pos || {}; D.settings.tts.pos[s.memKey] = TTS.q[TTS.i]?.page || TTS.i; save('settings'); } },
   stopNode() { if (TTS.node) { try { TTS.node.onended = null; TTS.node.stop(); } catch { } TTS.node = null; } },
   toggle() { if (!TTS.q.length) return;
-    if (ttsEngine() === 'faber' && TTS.node && FABER.ctx) { const pb = $('[data-k="play"]', TTS.bar); if (TTS.paused) { TTS.paused = false; TTS.playing = true; FABER.ctx.resume(); if (TTS.pauseAt) { TTS.curPaused = (TTS.curPaused || 0) + performance.now() - TTS.pauseAt; TTS.pauseAt = null; } if (pb) pb.textContent = '⏸'; } else { TTS.paused = true; FABER.ctx.suspend(); TTS.pauseAt = performance.now(); if (pb) pb.textContent = '▶'; } return; }
-    if (TTS.paused) { TTS.paused = false; TTS.playing = true; TTS.speakCur(); } else { TTS.paused = true; TTS.playing = false; TTS.gen++; speechSynthesis.cancel(); const pb = $('[data-k="play"]', TTS.bar); if (pb) pb.textContent = '▶'; } },
+    if (ttsEngine() === 'faber' && TTS.node && (TTS.node.el || FABER.ctx)) { const pb = $('[data-k="play"]', TTS.bar); const a = TTS.node.el;
+      if (TTS.paused) { TTS.paused = false; TTS.playing = true; if (a) { FABER.elPrimed = true; const p = a.play(); if (p) p.catch(e => TTS.needTap(e)); } else FABER.ctx.resume(); if (TTS.pauseAt) { TTS.curPaused = (TTS.curPaused || 0) + performance.now() - TTS.pauseAt; TTS.pauseAt = null; } if (!TTS.curStart) TTS.itemStart(); const c = $('#ttscur', TTS.bar); if (c && TTS.q[TTS.i]) c.textContent = TTS.q[TTS.i].s; if (pb) pb.textContent = '⏸'; }
+      else { TTS.paused = true; if (a) a.pause(); else FABER.ctx.suspend(); TTS.pauseAt = performance.now(); if (pb) pb.textContent = '▶'; } return; }
+    if (TTS.paused) { TTS.paused = false; TTS.playing = true; TTS.speakCur(); } else { TTS.paused = true; TTS.playing = false; TTS.gen++; speechSynthesis.cancel(); TTS.stopNode(); const pb = $('[data-k="play"]', TTS.bar); if (pb) pb.textContent = '▶'; } },
   jump(d) { if (!TTS.q.length) return; if (FABER.ctx) FABER.ctx.resume(); TTS.i = clamp(TTS.i + d, 0, TTS.q.length - 1); TTS.playing = true; TTS.paused = false; TTS.speakCur(); },
   restartCur() { TTS.cache = new Map(); FABER.clear(); if (TTS.playing) TTS.speakCur(); },
   stop(keepBar) { TTS.gen++; TTS.playing = false; TTS.paused = false; speechSynthesis.cancel(); TTS.stopNode(); FABER.clear(); if (FABER.ctx && FABER.ctx.state === 'suspended') FABER.ctx.resume(); CSS.highlights?.delete('tts'); if (!keepBar && TTS.bar) { const pb = $('[data-k="play"]', TTS.bar); if (pb) pb.textContent = '▶'; TTS.paused = true; } },
@@ -2227,11 +2229,12 @@ const TTS = {
 };
 async function ttsSettings() {
   await modal(`<h3>🔊 Leitor em voz — ajustes</h3><p class="small muted">Lê PDFs (página a página, seguindo a rolagem), arquivos Word, leis, anotações, páginas HTML, questões e flashcards. Abreviaturas jurídicas não quebram a frase; números de processo são lidos dígito a dígito; letras separadas por espaço nos PDFs são juntadas. A posição é lembrada por documento.</p>
-  <div class="card" style="margin:10px 0"><b>Voz</b><div class="row" style="margin-top:8px"><span class="pill" id="teng"><button data-e="faber" class="${ttsEngine() === 'faber' ? 'on' : ''}">🎙️ Faber (natural, offline)</button><button data-e="sistema" class="${ttsEngine() === 'sistema' ? 'on' : ''}">Voz do sistema</button></span><button class="btn sm" id="tfab">Configurar a voz Faber</button></div><p class="small muted" id="tengmsg">${FABER.state === 'ready' ? 'Faber pronta.' : FABER.state === 'loading' ? 'Faber carregando…' : ''}</p></div>
+  <div class="card" style="margin:10px 0"><b>Voz</b><div class="row" style="margin-top:8px"><span class="pill" id="teng"><button data-e="faber" class="${ttsEngine() === 'faber' ? 'on' : ''}">🎙️ Faber (natural, offline)</button><button data-e="sistema" class="${ttsEngine() === 'sistema' ? 'on' : ''}">Voz do sistema</button></span><button class="btn sm" id="tfab">Configurar a voz Faber</button></div><div class="row small" style="margin-top:8px;gap:6px">Saída do som da Faber: <select id="tout" style="width:auto"><option value="">automática</option><option value="el">elemento de áudio (iPad/iPhone; toca mesmo no modo silencioso)</option><option value="ctx">Web Audio (computador)</option></select></div><p class="small muted" id="tengmsg">${FABER.state === 'ready' ? 'Faber pronta.' : FABER.state === 'loading' ? 'Faber carregando…' : ''}</p></div>
   <label class="f">Dicionário de pronúncia (uma regra por linha: <i>termo = como ler</i>)</label><textarea id="tdict" style="min-height:260px;font-family:monospace">${esc(D.settings.tts.dict || DEFAULT_DICT)}</textarea>
   <div class="row"><button class="btn" id="tdef">Restaurar padrão</button><button class="btn" id="ttest">Testar</button></div>
   <div class="acts"><button class="btn" data-close="null">Fechar</button><button class="btn pri" id="tsave">Salvar</button></div>`, {
     onOpen(m, close) { $('#tfab', m).onclick = () => { close('x'); faberSetupDialog(); }; $('#teng', m).onclick = async e => { const b = e.target.closest('[data-e]'); if (!b) return; if (b.dataset.e === 'faber' && !(await FABER.hasAssets())) { close('x'); return faberSetupDialog(); } D.settings.tts.engine = b.dataset.e; save('settings'); $$('#teng button', m).forEach(x => x.classList.toggle('on', x === b)); if (b.dataset.e === 'faber') { $('#tengmsg', m).textContent = 'Preparando a Faber…'; FABER.load().then(() => $('#tengmsg', m).textContent = 'Faber pronta.').catch(er => $('#tengmsg', m).textContent = er.message); } };
+      const to = $('#tout', m); to.value = D.settings.tts.out || ''; to.onchange = () => { TTS.stop(true); D.settings.tts.out = to.value; save('settings'); };
       $('#tdef', m).onclick = () => $('#tdict', m).value = DEFAULT_DICT; $('#ttest', m).onclick = () => { D.settings.tts.dict = $('#tdict', m).value; TTS.speakPlain('Nos termos do art. 5º, inc. LXIX, da CF/88, e da Súm. 266 do STF, julgado no REsp 1.234.567, processo 5029223-53.2024.8.24.0930, conforme a Lei n. 12.016/2009.', 'Teste'); }; $('#tsave', m).onclick = () => { D.settings.tts.dict = $('#tdict', m).value; save('settings'); close('ok'); toast('Ajustes salvos'); }; }
   });
 }
@@ -2872,7 +2875,7 @@ async function boot() {
   if (st === 'ok') { route(); await checkFolderBackup(); await rescan(true); }
   else if (gdCfg().folderId && location.protocol !== 'file:' && gdRestoreToken()) { GD.folderId = gdCfg().folderId; FS.mode = 'gdrive'; FS.canWrite = true; FS.rootName = gdCfg().folderName; route(); try { const list = await gdScan(); D.catalog.files = list; await checkFolderBackup(); await rescan(true, list); } catch (e) { FS.mode = null; toast('Google Drive: ' + e.message, 6000); route(); } }
   else { FS.mode = null; route(); }
-  document.addEventListener('pointerdown', () => { if (ttsEngine() === 'faber' && FABER.ctx && FABER.ctx.state !== 'running' && !TTS.paused) FABER.ctx.resume(); }, { passive: true, capture: true });
+  for (const ev of ['touchend', 'click', 'keydown']) document.addEventListener(ev, faberGesture, { passive: true, capture: true });
   setInterval(() => { if (dirtyBackup) doBackup().catch(() => { }); }, 60000);
   document.addEventListener('visibilitychange', () => { if (document.hidden) { flushSaves(); doBackup().catch(() => { }); } });
 }
@@ -2967,13 +2970,15 @@ const FABER = {
       // worker clássico (página aberta como arquivo não permite worker de módulo): bibliotecas embutidas no próprio worker
       const w = new Worker(URL.createObjectURL(new Blob([window.__ORT_SRC__, '\n', window.__PIPER_SRC__, '\n', FABER_WORKER_SRC], { type: 'text/javascript' })), { name: 'voz-faber' }); FABER.worker = w;
       await new Promise((res, rej) => {
+        const to = setTimeout(() => { try { w.terminate(); } catch { } rej(new Error('a voz não terminou de carregar em 2 minutos (pouca memória livre no aparelho? feche outras abas e tente de novo)')); }, 120000);
         w.onmessage = e => { const m = e.data;
+          if (m.t === 'ready' || m.t === 'error') clearTimeout(to);
           if (m.t === 'ready') { FABER.state = 'ready'; FABER.loadMs = m.ms; FABER.msg = ''; ttsStatus(); res(); }
           else if (m.t === 'error') { FABER.state = 'error'; FABER.msg = m.msg; ttsStatus(); rej(new Error(m.msg)); }
           else if (m.t === 'progress') { FABER.msg = m.msg; ttsStatus(); }
           else FABER.onMsg(m);
         };
-        w.onerror = e => { FABER.state = 'error'; FABER.msg = (e.message || 'erro no worker') + (e.lineno ? ' (linha ' + e.lineno + ')' : ''); rej(new Error(FABER.msg)); };
+        w.onerror = e => { clearTimeout(to); FABER.state = 'error'; FABER.msg = (e.message || 'erro no worker') + (e.lineno ? ' (linha ' + e.lineno + ')' : ''); rej(new Error(FABER.msg)); };
         w.postMessage({ t: 'init', ortWasm: ortwasm, phWasm: phwasm, phData: phdata, model, cfg }, [model, phwasm, ortwasm]);
       });
       w.onmessage = e => FABER.onMsg(e.data);
@@ -2983,8 +2988,40 @@ const FABER = {
   onMsg(m) { const p = FABER.pend.get(m.id); if (!p) return; FABER.pend.delete(m.id); if (m.t === 'audio') p.res(m.pcm); else p.rej(new Error(m.t === 'dropped' ? 'cancelado' : m.msg)); },
   synth(text, ls) { const id = FABER.id++; const gen = FABER.gen; return new Promise((res, rej) => { FABER.pend.set(id, { res, rej }); FABER.worker.postMessage({ t: 'synth', id, gen, text, ls }); }); },
   clear() { FABER.gen++; if (FABER.worker) FABER.worker.postMessage({ t: 'clear', gen: FABER.gen }); },
-  audioCtx() { if (!FABER.ctx) FABER.ctx = new (window.AudioContext || window.webkitAudioContext)(); if (FABER.ctx.state === 'suspended' && !TTS.paused) FABER.ctx.resume(); return FABER.ctx; }
+  audioCtx() { if (!FABER.ctx) FABER.ctx = new (window.AudioContext || window.webkitAudioContext)(); if (FABER.ctx.state !== 'running' && !TTS.paused) FABER.ctx.resume().catch(() => { }); return FABER.ctx; },
+  /* ---- saída de áudio ----
+     iPad/iPhone: o Safari silencia a Web Audio quando o aparelho está no modo silencioso e só libera o som
+     dentro de um toque. Ali a voz toca por um elemento <audio> (WAV), liberado no próprio toque do botão de leitura. */
+  isIOS() { return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); },
+  out() { const o = D.settings.tts.out; return o === 'el' || o === 'ctx' ? o : (FABER.isIOS() ? 'el' : 'ctx'); },
+  el() { if (!FABER.audio) { const a = new Audio(); a.preload = 'auto'; a.setAttribute('playsinline', ''); a.setAttribute('webkit-playsinline', ''); FABER.audio = a; } return FABER.audio; },
+  wav(pcm, sr) {
+    const n = pcm.length, b = new ArrayBuffer(44 + n * 2), v = new DataView(b); const w = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+    w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * 2, true);
+    for (let i = 0, o = 44; i < n; i++, o += 2) { let s = pcm[i]; s = s > 1 ? 1 : s < -1 ? -1 : s; v.setInt16(o, s < 0 ? s * 0x8000 : s * 0x7fff, true); }
+    return new Blob([b], { type: 'audio/wav' });
+  },
+  // chamado de forma síncrona dentro do toque/clique que inicia ou retoma a leitura
+  unlock() {
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { }
+    if (FABER.out() === 'el') {
+      const a = FABER.el();
+      // leitura parada à espera de um toque: o ▶ toca a própria frase (não troca o áudio por silêncio)
+      if (!FABER.elPrimed && !(TTS.node && TTS.node.el === a && TTS.paused)) { FABER.elPrimed = true; FABER.silentUrl = FABER.silentUrl || URL.createObjectURL(FABER.wav(new Float32Array(1100), 22050)); a.onended = null; a.src = FABER.silentUrl; const p = a.play(); if (p) p.catch(() => { }); }
+    } else {
+      try { const ctx = FABER.audioCtx(); if (ctx.state !== 'running') ctx.resume().catch(() => { }); const b = ctx.createBuffer(1, 1, 22050); const s = ctx.createBufferSource(); s.buffer = b; s.connect(ctx.destination); s.start(0); } catch { }
+    }
+  }
 };
+// toques que iniciam ou retomam a leitura liberam o áudio antes de qualquer espera (exigência do iPad)
+function ttsGestureTarget(t) {
+  if (!t || !t.closest) return false;
+  if (TTS.bar && TTS.bar.contains(t)) return true;
+  if (t.closest('[data-a="tts"],[data-e="tts"],[data-p="tts"],[data-q="tts"],[data-ma="tts"],[data-x="read"],#qtts,#ftts,#fbtest,#ttest,#ttsBtn')) return true;
+  const b = t.closest('button,.btn,[role="button"]'); return !!(b && b.textContent.includes('🔊'));
+}
+function faberGesture(e) { if (ttsEngine() !== 'faber') return; if (e.type === 'keydown' ? (TTS.bar && e.key === ' ') : ttsGestureTarget(e.target)) FABER.unlock(); }
 function faberLS() { const r = D.settings.tts.rate || 1.1; return clamp(1 / r, .5, 2); }
 function pauseAfter(s) { if (/[.!?…]["”’)]*$/.test(s)) return 260; if (/[;:]$/.test(s)) return 180; if (/,$/.test(s)) return 120; return 160; }
 // fila de áudio: sintetiza a frase atual e as próximas enquanto a atual toca
@@ -3001,15 +3038,35 @@ TTS.faberCur = async function (g) {
   const pb = $('[data-k="play"]', TTS.bar); if (pb) pb.textContent = '⏸';
   try { await FABER.load(); } catch (e) { if (g !== TTS.gen) return; toast('Voz Faber indisponível: ' + e.message + ' — usando a voz do sistema.', 5000); D.settings.tts.engine = 'sistema'; save('settings'); return TTS.speakCur(); }
   if (g !== TTS.gen) return;
-  const ctx = FABER.audioCtx(); let pcm;
+  let pcm;
   const p = TTS.audioFor(TTS.i); TTS.prefetch();
   try { pcm = await p; } catch (e) { if (g !== TTS.gen) return; TTS.i++; return TTS.speakCur(); }
   if (g !== TTS.gen) return;
+  const r = D.settings.tts.rate || 1.1; const pr = r > 2 ? r / 2 : (r < .5 ? r / .5 : 1);
+  const onEnd = () => { if (g !== TTS.gen || !TTS.playing) return; TTS.itemEnd(); TTS.cache.delete(TTS.i + '|' + faberLS()); setTimeout(() => { if (g !== TTS.gen || !TTS.playing) return; TTS.i++; TTS.remember(); TTS.speakCur(); }, pauseAfter(it.s) / r); };
+  if (FABER.out() === 'el') {
+    const a = FABER.el(); if (FABER.elUrl) URL.revokeObjectURL(FABER.elUrl); FABER.elUrl = URL.createObjectURL(FABER.wav(pcm, FABER.sr));
+    a.onended = null; a.src = FABER.elUrl; a.defaultPlaybackRate = pr; a.playbackRate = pr;
+    TTS.node = { el: a, stop() { a.onended = null; try { a.pause(); } catch { } } };
+    a.onended = onEnd;
+    try { await a.play(); } catch (e) { if (g !== TTS.gen) return; return TTS.needTap(e); }
+    if (g !== TTS.gen) { try { a.pause(); } catch { } return; }
+    TTS.itemStart(); return;
+  }
+  const ctx = FABER.audioCtx();
   const buf = ctx.createBuffer(1, pcm.length, FABER.sr); buf.copyToChannel(pcm, 0);
-  const src = ctx.createBufferSource(); src.buffer = buf; const r = D.settings.tts.rate || 1.1; src.playbackRate.value = r > 2 ? r / 2 : (r < .5 ? r / .5 : 1); src.connect(ctx.destination);
-  TTS.node = src;
-  src.onended = () => { if (g !== TTS.gen || !TTS.playing) return; TTS.itemEnd(); TTS.cache.delete(TTS.i + '|' + faberLS()); setTimeout(() => { if (g !== TTS.gen || !TTS.playing) return; TTS.i++; TTS.remember(); TTS.speakCur(); }, pauseAfter(it.s) / r); };
+  const src = ctx.createBufferSource(); src.buffer = buf; src.playbackRate.value = pr; src.connect(ctx.destination);
+  TTS.node = src; src.onended = onEnd;
   src.start(); TTS.itemStart();
+  // som bloqueado pelo aparelho (contexto de áudio suspenso): pede um toque em vez de ficar mudo
+  if (ctx.state !== 'running') setTimeout(() => { if (g === TTS.gen && TTS.node === src && ctx.state !== 'running' && !TTS.paused) TTS.needTap(); }, 700);
+};
+// o navegador não deixou tocar sem um toque: deixa a leitura pausada na frase atual e avisa
+TTS.needTap = function (err) {
+  TTS.paused = true; TTS.pauseAt = performance.now();
+  const pb = $('[data-k="play"]', TTS.bar); if (pb) pb.textContent = '▶';
+  const c = $('#ttscur', TTS.bar); if (c) c.textContent = '🔇 O aparelho bloqueou o som. Toque em ▶ para ouvir.';
+  if (err && err.name && err.name !== 'NotAllowedError' && err.name !== 'AbortError') toast('Voz Faber: não consegui tocar o áudio (' + err.name + ').', 5000);
 };
 function ttsStatus() { const c = TTS.bar && $('#ttscur', TTS.bar); if (!c) return; if (FABER.state === 'loading' && TTS.playing) c.textContent = FABER.msg || 'Preparando a voz Faber…'; if (FABER.state === 'error' && TTS.bar) c.textContent = 'Voz Faber: ' + FABER.msg; }
 function ttsEngine() { return D.settings.tts.engine === 'faber' ? 'faber' : 'sistema'; }

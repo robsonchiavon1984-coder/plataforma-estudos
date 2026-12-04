@@ -367,6 +367,31 @@ body.focus .outline{display:none}
 .pages{-webkit-overflow-scrolling:touch}
 .app{height:100dvh}
 @media (pointer:coarse){.tb{min-width:36px;height:36px}.btn{padding:9px 14px}.sw{width:24px;height:24px;flex-basis:24px}}
+/* ---- tela dividida ---- */
+.work{flex:1;display:flex;min-height:0;min-width:0;position:relative}
+.work>.view{flex:var(--sa,1) 1 0;min-width:0;min-height:0}
+.work.col{flex-direction:column}
+.spane{flex:var(--sb,0) 1 0;display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--panel)}
+.spane iframe{flex:1;border:0;width:100%;min-height:0;background:var(--bg)}
+.sdiv{flex:0 0 10px;cursor:col-resize;display:flex;align-items:center;justify-content:center;background:var(--panel2);border-left:1px solid var(--line);border-right:1px solid var(--line);touch-action:none;user-select:none}
+.sdiv span{width:4px;height:40px;border-radius:3px;background:var(--line)}
+.work.col .sdiv{cursor:row-resize;border:0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.work.col .sdiv span{width:40px;height:4px}
+.sdiv:hover span,.work.dragging .sdiv span{background:var(--acc)}
+.work.dragging iframe,.work.dragging .view{pointer-events:none}
+.work:not(.split) .sdiv,.work:not(.split) .spane{display:none}
+.sbar{display:flex;align-items:center;gap:6px;padding:6px 8px;border-bottom:1px solid var(--line);background:var(--panel);flex-wrap:nowrap;min-width:0}
+.sbar .iconbtn.sm{width:32px;height:32px;font-size:15px;flex:0 0 auto}
+.ssearch{position:relative;flex:1 1 180px;min-width:110px;max-width:340px}
+.ssearch input{width:100%;padding:6px 10px;border-radius:18px;border:1px solid var(--line);background:var(--panel2)}
+.sres{display:none;position:absolute;left:0;top:36px;width:min(460px,90vw);max-height:60vh;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 30px rgba(0,0,0,.18);z-index:60}
+.sitem{padding:8px 12px;border-bottom:1px solid var(--line);cursor:pointer}
+.sitem:hover{background:var(--accsoft)}
+.stitle{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#splitBtn.on{background:var(--accsoft);color:var(--acc)}
+body.pane .side,body.pane .top{display:none!important}
+body.pane .view:not(.full){padding:16px 18px 80px}
+@media (pointer:coarse){.sdiv{flex-basis:18px}.sbar .iconbtn.sm{width:38px;height:38px}}
 </style></head>
 <body><div style="padding:40px;font-family:sans-serif">Carregando a plataforma…</div>
 <script>/**
@@ -534,7 +559,7 @@ async function loadData() {
 }
 function save(sec) {
   clearTimeout(saveTimers[sec]);
-  saveTimers[sec] = setTimeout(() => { DB.put('kv', 'sec:' + sec, D[sec]).catch(e => console.error(e)); }, 400);
+  saveTimers[sec] = setTimeout(() => { saveTimers[sec] = null; DB.put('kv', 'sec:' + sec, D[sec]).then(() => typeof splitPost === 'function' && splitPost({ t: 'sec', sec, data: D[sec] })).catch(e => console.error(e)); }, 400);
   if (sec !== 'catalog' && sec !== 'meta') { dirtyBackup = true; scheduleBackup(); }
 }
 async function flushSaves() { for (const s of SECTIONS) { if (saveTimers[s]) { clearTimeout(saveTimers[s]); await DB.put('kv', 'sec:' + s, D[s]); } } }
@@ -543,7 +568,7 @@ window.addEventListener('beforeunload', () => { for (const s of SECTIONS) if (sa
 /* Anotações por documento */
 const annCache = new Map();
 async function getAnn(key) { if (annCache.has(key)) return annCache.get(key); const v = (await DB.get('kv', 'ann:' + key)) || []; annCache.set(key, v); return v; }
-function setAnn(key, arr) { annCache.set(key, arr); clearTimeout(saveTimers['ann:' + key]); saveTimers['ann:' + key] = setTimeout(() => DB.put('kv', 'ann:' + key, arr), 300); dirtyBackup = true; scheduleBackup(); }
+function setAnn(key, arr) { annCache.set(key, arr); clearTimeout(saveTimers['ann:' + key]); saveTimers['ann:' + key] = setTimeout(() => { saveTimers['ann:' + key] = null; DB.put('kv', 'ann:' + key, arr).then(() => typeof splitPost === 'function' && splitPost({ t: 'ann', key, arr })); }, 300); dirtyBackup = true; scheduleBackup(); }
 
 /* ===================== XP / Conquistas (motor) ===================== */
 const LEVELS = [[0, 'Estagiário'], [40, 'Bacharel'], [150, 'Concurseiro'], [400, 'Aprovado na 1ª fase'], [900, 'Analista Judiciário'], [1700, 'Juiz Substituto'], [3000, 'Juiz de Direito'], [5000, 'Desembargador'], [8000, 'Ministro do STJ'], [12000, 'Ministro do STF']];
@@ -702,9 +727,10 @@ const FS = {
     for (const p of parts) d = await d.getDirectoryHandle(p, { create });
     return d;
   },
-  writable() { return (FS.mode === 'handle' || FS.mode === 'gdrive') && FS.canWrite; },
+  writable() { return (FS.mode === 'handle' || FS.mode === 'gdrive' || FS.mode === 'pane') && FS.canWrite; },
   pieces: new Map(), // arquivos escolhidos um a um (tablet/celular, sem pasta)
   async getFile(path) {
+    if (FS.mode === 'pane') { try { return await splitAsk({ t: 'getfile', path }); } catch (e) { if (!e.notHere) throw e; } }
     if (FS.mode === 'gdrive' && GD.map.has(path)) return gdGetFile(path);
     try {
       if (FS.mode === 'input') { const f = FS.files.get(path); if (f) return f; }
@@ -717,6 +743,7 @@ const FS = {
   async exists(path) { try { await FS.getFile(path); return true; } catch { return false; } },
   async readText(path) { return await (await FS.getFile(path)).text(); },
   async writeFile(path, data) {
+    if (FS.mode === 'pane') return splitAsk({ t: 'write', path, data: data instanceof Blob ? data : new Blob([data]) });
     if (FS.mode === 'gdrive') return gdWriteFile(path, data);
     if (FS.mode !== 'handle' || !FS.canWrite) throw new Error('Sem permissão de gravação na pasta');
     const d = await FS.dirOf(path, true); const fh = await d.getFileHandle(path.split('/').pop(), { create: true });
@@ -834,6 +861,7 @@ async function importAll(obj) {
   D.settings.lastBackupSeen = obj.savedAt; await DB.put('kv', 'sec:settings', D.settings);
 }
 async function doBackup(force = false) {
+  if (PANE) { splitPost({ t: 'dirty' }); return false; }
   if (!FS.writable() || (!D.settings.autoBackup && !force)) return false;
   if (!dirtyBackup && !force) return false;
   dirtyBackup = false;
@@ -846,7 +874,7 @@ async function doBackup(force = false) {
   D.settings.lastBackup = Date.now(); D.settings.lastBackupSeen = data.savedAt; DB.put('kv', 'sec:settings', D.settings);
   return true;
 }
-async function markDocDirty(k) { const dd = await DB.get('kv', 'docsDirty') || {}; dd[k] = 1; await DB.put('kv', 'docsDirty', dd); dirtyBackup = true; scheduleBackup(); }
+async function markDocDirty(k) { const dd = await DB.get('kv', 'docsDirty') || {}; dd[k] = 1; await DB.put('kv', 'docsDirty', dd); dirtyBackup = true; scheduleBackup(); if (PANE) splitPost({ t: 'dirty' }); }
 async function checkFolderBackup() {
   if (!FS.mode) return;
   try {
@@ -885,12 +913,13 @@ function shell() {
       <button class="btn sm pri" id="addBtn" title="Inserir novos conteúdos">＋ Adicionar</button>
       <span class="chip" id="xpchip" title="Sequência, XP de hoje e nível"></span>
       <button class="iconbtn" id="aiBtn" title="Assistente Gemini: conversar sobre o que está aberto, gerar flashcards e simulados">🤖</button>
+      <button class="iconbtn" id="splitBtn" title="Dividir a tela: abrir uma lei, PDF ou apostila ao lado">◫</button>
       <button class="iconbtn" id="ttsBtn" title="Leitor em voz (ler a seleção ou o material aberto)">🔊</button>
       <div style="position:relative"><button class="iconbtn" id="bellBtn" title="Notificações">🔔<span class="dot" id="belldot" style="display:none"></span></button></div>
       <button class="iconbtn" id="darkBtn" title="Modo noturno">🌙</button>
       <div class="avatar" id="avatar" title="Seu perfil"></div>
     </header>
-    <section class="view" id="view"></section>
+    <div class="work" id="work"><section class="view" id="view"></section></div>
   </div></div>`;
   const setSide = open => { D.settings.sideOpen = open; save('settings'); $('#side').classList.toggle('col', !open); $('#sideToggle').checked = open; setTimeout(() => window.dispatchEvent(new Event('resize')), 260); };
   $('#sideToggle').onchange = e => setSide(e.target.checked);
@@ -900,6 +929,7 @@ function shell() {
   $('#xpchip').onclick = () => location.hash = '#/conquistas';
   $('#bellBtn').onclick = toggleNotifs;
   $('#ttsBtn').onclick = () => TTS.startAuto();
+  $('#splitBtn').onclick = () => splitToggle();
   $('#aiBtn').onmousedown = e => e.preventDefault(); $('#aiBtn').onclick = () => { if ($('#aipane')) $('#aipane').remove(); else aiOpen(); };
   $('#addBtn').onclick = addContentDialog;
   $('#gsearch').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.value.trim()) location.hash = '#/busca/' + encodeURIComponent(e.target.value.trim()); });
@@ -1115,7 +1145,7 @@ function renderPickFile(v, f) {
 function matHeader(f, extra = '') {
   const p = D.progress[f.path] || {};
   return `<div class="rhead"><div class="crumbs"><a href="#/biblioteca">Cursos</a> › <a href="#/col/${encodeURIComponent(f.col || '_')}">${esc(colTitle(f.col))}</a>${f.mod ? ' › ' + esc(f.mod) : ''}</div>
-  <h2>${esc(f.name)}</h2><div class="row"><button class="btn sm ${p.done ? 'on' : 'pri'}" data-act="done">${p.done ? '✓ Concluído' : '✓ Concluir material'}</button><button class="btn sm ${p.fav ? 'on' : ''}" data-act="fav">${p.fav ? '♥ Salvo' : '♡ Salvar'}</button><button class="btn sm" data-act="orig">⬇ Baixar original</button><button class="btn sm" data-act="cmt">💬 Minhas notas (${(D.comments[f.path] || []).length})</button><span class="small muted">Avalie este material</span>${starsHtml(f.path)}${extra}</div></div>`;
+  <h2>${esc(f.name)}</h2><div class="row"><button class="btn sm ${p.done ? 'on' : 'pri'}" data-act="done">${p.done ? '✓ Concluído' : '✓ Concluir material'}</button><button class="btn sm ${p.fav ? 'on' : ''}" data-act="fav">${p.fav ? '♥ Salvo' : '♡ Salvar'}</button><button class="btn sm" data-act="orig">⬇ Baixar original</button>${sideBtn('btn sm')}<button class="btn sm" data-act="cmt">💬 Minhas notas (${(D.comments[f.path] || []).length})</button><span class="small muted">Avalie este material</span>${starsHtml(f.path)}${extra}</div></div>`;
 }
 function bindMatHeader(root, f) {
   bindStars(root);
@@ -1250,7 +1280,7 @@ async function loadPdf(file) {
 async function pdfPageCount(path) {
   const f = CATMAP.get(path); const ck = path + '|' + (f ? f.size : '');
   if (D.meta.pages[ck]) return D.meta.pages[ck];
-  if (FS.mode === 'gdrive' && !(await DB.get('files', path).catch(() => null))) return Math.max(1, Math.round((f?.size || 400000) / 90000)); // estimativa sem baixar o arquivo inteiro
+  if ((FS.mode === 'gdrive' || FS.parentMode === 'gdrive') && !(await DB.get('files', path).catch(() => null))) return Math.max(1, Math.round((f?.size || 400000) / 90000)); // estimativa sem baixar o arquivo inteiro
   try { const file = await FS.getFile(path); initPdfjs(); const first = new Uint8Array(await file.slice(0, Math.min(file.size, 1 << 18)).arrayBuffer());
     const tr = new pdfjsLib.PDFDataRangeTransport(file.size, first); tr.requestDataRange = (b, e) => { file.slice(b, e).arrayBuffer().then(buf => tr.onDataRange(b, new Uint8Array(buf))); };
     const doc = await pdfjsLib.getDocument({ range: tr, length: file.size, rangeChunkSize: 1 << 17, disableAutoFetch: true, disableStream: true, isEvalSupported: false }).promise;
@@ -1272,7 +1302,7 @@ async function openPdfView(v, f, startPage) {
    <div class="grp opt"><span class="gl">Formas</span><button class="tb" data-t="rect" title="Retângulo (R)">▭</button><button class="tb" data-t="ellipse" title="Círculo (O)">◯</button><button class="tb" data-t="arrow" title="Seta (A)">➚</button><button class="tb" data-t="line" title="Linha (L)">╱</button></div>
    <div class="grp"><span class="gl">Escrever</span><button class="tb" data-t="text" title="Texto (T)">T</button><button class="tb" data-t="note" title="Nota (N)">🗒</button><button class="tb" data-t="erase" title="Borracha (E)">⌫</button></div>
    <div class="grp" id="swatches">${COLORS.map(c => `<span class="sw" data-c="${c}" style="background:${c}"></span>`).join('')}<input type="color" id="cpick" title="Outra cor" style="width:26px;height:24px;border:0;padding:0;background:none"><select id="wsel" title="Espessura"><option value="1">fino</option><option value="2" selected>médio</option><option value="4">grosso</option><option value="8">extra</option></select></div>
-   <div class="grp"><button class="tb" data-a="panel" title="Marcações">☰ Marcações</button><button class="tb" data-a="find" title="Buscar no PDF (Ctrl+F)">🔎</button><button class="tb" data-a="tts" title="Ler em voz a partir desta página">🔊</button></div><div class="grp opt"><button class="tb" data-a="theme" title="Tema de leitura (normal, sépia, noturno)">🌓</button><button class="tb" data-a="totext" title="Converter em texto editável (mudar cores de todo o texto, editar)">✎ Texto editável</button><button class="tb" data-a="dlann" title="Baixar PDF com minhas anotações">⬇ PDF anotado</button></div><div class="grp"><button class="tb ${D.settings.penOnly !== false ? 'on' : ''}" data-a="penonly" title="Caneta desenha e o dedo rola a página (iPad/tablet)">✋ Dedo rola</button><button class="tb" data-a="more" title="Mostrar/ocultar mais ferramentas">⋯ Mais</button><button class="tb" data-a="focus" title="Modo foco: só o PDF na tela">⛶ Foco</button></div>
+   <div class="grp"><button class="tb" data-a="panel" title="Marcações">☰ Marcações</button><button class="tb" data-a="find" title="Buscar no PDF (Ctrl+F)">🔎</button><button class="tb" data-a="tts" title="Ler em voz a partir desta página">🔊</button>${sideBtn()}</div><div class="grp opt"><button class="tb" data-a="theme" title="Tema de leitura (normal, sépia, noturno)">🌓</button><button class="tb" data-a="totext" title="Converter em texto editável (mudar cores de todo o texto, editar)">✎ Texto editável</button><button class="tb" data-a="dlann" title="Baixar PDF com minhas anotações">⬇ PDF anotado</button></div><div class="grp"><button class="tb ${D.settings.penOnly !== false ? 'on' : ''}" data-a="penonly" title="Caneta desenha e o dedo rola a página (iPad/tablet)">✋ Dedo rola</button><button class="tb" data-a="more" title="Mostrar/ocultar mais ferramentas">⋯ Mais</button><button class="tb" data-a="focus" title="Modo foco: só o PDF na tela">⛶ Foco</button></div>
   </div>
   <div class="rbody"><div class="pages read" id="pages" tabindex="0"></div><div class="rside hide" id="pside"></div></div>`;
   bindMatHeader(v, f);
@@ -1663,10 +1693,10 @@ async function openDocView(v, o, params = {}) {
    <div class="grp"><span class="gl">Destaque</span>${HCOL.map(c => `<span class="sw" data-hc="${c}" style="background:${c}" title="Marca-texto"></span>`).join('')}<input type="color" id="hcpick" title="Outra cor de destaque" value="#fff176" style="width:24px;height:22px;border:0;padding:0;background:none"><button class="tb" data-hc="transparent" title="Remover destaque">✕</button></div>
    <div class="grp opt"><button class="tb" data-c="justifyLeft" title="Esquerda">⇤</button><button class="tb" data-c="justifyCenter" title="Centro">↔</button><button class="tb" data-c="justifyRight" title="Direita">⇥</button><button class="tb" data-c="justifyFull" title="Justificado">☰</button><button class="tb" data-c="insertUnorderedList" title="Lista">•</button><button class="tb" data-c="insertOrderedList" title="Lista numerada">1.</button><button class="tb" data-c="indent" title="Aumentar recuo">→</button><button class="tb" data-c="outdent" title="Diminuir recuo">←</button></div>
    <div class="grp opt"><button class="tb" data-x="note" title="Comentário no trecho selecionado">💬</button><button class="tb" data-x="table" title="Inserir tabela">▦</button><button class="tb" data-x="img" title="Inserir imagem">🖼</button><button class="tb" data-x="link" title="Inserir link">🔗</button><button class="tb" data-x="hr" title="Linha horizontal">―</button></div>
-   <div class="grp"><button class="tb" data-x="find" title="Localizar e substituir (Ctrl+F)">🔎</button><button class="tb" data-x="recolor" title="Mudar cores de todo o texto / trocar uma cor por outra">🎨 Cores do texto</button><button class="tb" data-x="tts" title="Ler em voz alta (a partir da seleção ou do início)">🔊</button><button class="tb" data-x="outline" title="Sumário">☰ Sumário</button>${isLaw ? '<button class="tb" data-x="rev" title="Mostrar/ocultar texto revogado (tachado)">⊘ Revogados</button>' : ''}<button class="tb" data-x="zin" title="Aumentar letra">A+</button><button class="tb" data-x="zout" title="Diminuir letra">A−</button></div>
+   <div class="grp"><button class="tb" data-x="find" title="Localizar e substituir (Ctrl+F)">🔎</button><button class="tb" data-x="recolor" title="Mudar cores de todo o texto / trocar uma cor por outra">🎨 Cores do texto</button><button class="tb" data-x="tts" title="Ler em voz alta (a partir da seleção ou do início)">🔊</button>${sideBtn()}<button class="tb" data-x="outline" title="Sumário">☰ Sumário</button>${isLaw ? '<button class="tb" data-x="rev" title="Mostrar/ocultar texto revogado (tachado)">⊘ Revogados</button>' : ''}<button class="tb" data-x="zin" title="Aumentar letra">A+</button><button class="tb" data-x="zout" title="Diminuir letra">A−</button></div>
    <div class="grp opt"><button class="tb" data-x="fc" title="Criar flashcard da seleção">🃏</button><button class="tb" data-x="q" title="Criar questão da seleção">✍️</button><button class="tb" data-x="vers" title="Versões salvas">🕘</button><button class="tb" data-x="export" title="Exportar (Word, HTML, PDF)">⬇ Exportar</button>${(o.type === 'docx' || isLaw || o.type === 'txt') ? '<button class="tb" data-x="restore" title="Voltar ao texto original">⟲ Original</button>' : ''}</div><div class="grp"><button class="tb" data-x="more" title="Mostrar/ocultar mais ferramentas">⋯ Mais</button><button class="tb" data-x="focus" title="Modo foco: só o texto na tela">⛶ Foco</button><span class="small muted" id="savest" style="margin-left:6px"></span></div>
   </div>
-  <div class="rbody"><div class="outline ${D.settings.outlineHidden ? 'hide' : ''}" id="outl"></div><div class="docwrap" id="dwrap"><div class="paper ${isLaw ? 'lei' : ''}" id="paper"><p class="muted">Carregando…</p></div></div><div class="rside hide" id="dside"></div></div>`;
+  <div class="rbody"><div class="outline ${D.settings.outlineHidden || (innerWidth < 860 && !SPLIT.outlShown) ? 'hide' : ''}" id="outl"></div><div class="docwrap" id="dwrap"><div class="paper ${isLaw ? 'lei' : ''}" id="paper"><p class="muted">Carregando…</p></div></div><div class="rside hide" id="dside"></div></div>`;
   if (o.file) bindMatHeader(v, o.file);
   DOC = { ...o, dirty: false };
   const paper = $('#paper');
@@ -1732,7 +1762,7 @@ function bindDocToolbar(v, paper) {
     if (a === 'find') toggleDocSide('find');
     if (a === 'recolor') recolorDialog();
     if (a === 'tts') TTS.readElement(paper, DOC.title);
-    if (a === 'outline') { const o = $('#outl'); o.classList.toggle('hide'); D.settings.outlineHidden = o.classList.contains('hide'); save('settings'); }
+    if (a === 'outline') { const o = $('#outl'); o.classList.toggle('hide'); D.settings.outlineHidden = o.classList.contains('hide'); if (!D.settings.outlineHidden) SPLIT.outlShown = true; save('settings'); }
     if (a === 'rev') { paper.classList.toggle('hiderev'); D.settings.hideRevoked = paper.classList.contains('hiderev'); save('settings'); toast(D.settings.hideRevoked ? 'Texto revogado oculto' : 'Texto revogado visível'); }
     if (a === 'zin' || a === 'zout') { D.settings.docfs = clamp((D.settings.docfs || 17) + (a === 'zin' ? 1 : -1), 11, 30); save('settings'); applySettings(); }
     if (a === 'fc') { const t = getSelection().toString().trim(); newCardDialog({ front: t, src: DOC.title }); }
@@ -2150,7 +2180,7 @@ const TTS = {
     TTS.bar.title = title || '';
   },
   start(items, src, title, startIdx = 0) {
-    TTS.stop(true); TTS.cache = new Map(); TTS.done = {}; TTS.curStart = null;
+    TTS.stop(true); splitPost({ t: 'ttsstop' }); TTS.cache = new Map(); TTS.done = {}; TTS.curStart = null;
     if (ttsEngine() === 'faber') { // primeira frase curta = a voz começa mais rápido
       // trechos iniciais crescentes (≈40, 110, 260 caracteres): o 1º fica pronto em fração de segundo
       // e cada trecho seguinte é sintetizado enquanto o anterior toca, sem pausas
@@ -2867,6 +2897,7 @@ function viewPerfil(v) {
 async function boot() {
   try { await DB.open(); } catch (e) { document.body.innerHTML = '<p style="padding:30px">Não foi possível abrir o armazenamento do navegador: ' + esc(e.message) + '</p>'; return; }
   await loadData(); TTS.init();
+  if (PANE) { shell(); return paneBoot(); }
   if (D.settings.sideOpenSet !== true && (matchMedia('(pointer:coarse)').matches || innerWidth < 1200)) { D.settings.sideOpen = false; D.settings.sideOpenSet = true; save('settings'); }
   shell();
   if (D.settings.tts.engine === 'faber') setTimeout(() => FABER.load().catch(e => console.warn('faber', e.message)), 1500); // pré-carrega a voz para começar sem espera
@@ -2875,6 +2906,7 @@ async function boot() {
   if (st === 'ok') { route(); await checkFolderBackup(); await rescan(true); }
   else if (gdCfg().folderId && location.protocol !== 'file:' && gdRestoreToken()) { GD.folderId = gdCfg().folderId; FS.mode = 'gdrive'; FS.canWrite = true; FS.rootName = gdCfg().folderName; route(); try { const list = await gdScan(); D.catalog.files = list; await checkFolderBackup(); await rescan(true, list); } catch (e) { FS.mode = null; toast('Google Drive: ' + e.message, 6000); route(); } }
   else { FS.mode = null; route(); }
+  if (splitCfg().on) splitOpen();
   for (const ev of ['touchend', 'click', 'keydown']) document.addEventListener(ev, faberGesture, { passive: true, capture: true });
   setInterval(() => { if (dirtyBackup) doBackup().catch(() => { }); }, 60000);
   document.addEventListener('visibilitychange', () => { if (document.hidden) { flushSaves(); doBackup().catch(() => { }); } });
@@ -3434,6 +3466,159 @@ async function gdSettingsDialog() {
     }
   });
 }
+
+/* ===================== Tela dividida =====================
+   A segunda tela é a própria plataforma aberta num quadro (iframe) com ?pane=1: cada lado tem todas as
+   funções (grifar, anotar, ouvir, editar). O quadro pede os arquivos à tela principal (que tem o acesso à
+   pasta ou ao Google Drive) e as duas telas trocam entre si cada dado salvo, para nada se perder. */
+const PANE = new URLSearchParams(location.search).get('pane') === '1' && window.parent !== window;
+const SPLIT = { frame: null, reqs: new Map(), rid: 1, ready: false, queue: [] };
+
+function splitOther() { return PANE ? window.parent : (SPLIT.frame && SPLIT.frame.contentWindow); }
+function splitPost(m) {
+  const w = splitOther(); if (!w) return;
+  if (!PANE && !SPLIT.ready) { if (m.t !== 'ttsstop') SPLIT.queue.push(m); return; }
+  try { w.postMessage(Object.assign({ __pe: 1 }, m), '*'); } catch (e) { console.warn('split', e); }
+}
+function splitAsk(m) { // pedido com resposta (só a tela do quadro pergunta)
+  return new Promise((res, rej) => { const id = SPLIT.rid++; SPLIT.reqs.set(id, { res, rej }); splitPost({ ...m, id }); });
+}
+window.addEventListener('message', async e => {
+  const m = e.data; if (!m || !m.__pe) return;
+  if (e.source !== splitOther()) return; // só aceita mensagens da outra tela da plataforma
+  if (m.t === 'reply') { const p = SPLIT.reqs.get(m.id); if (!p) return; SPLIT.reqs.delete(m.id); if (m.err) { const er = new Error(m.err); er.notHere = m.notHere; p.rej(er); } else p.res(m.v); return; }
+  if (m.t === 'sec') { if (saveTimers[m.sec]) return; D[m.sec] = m.data; if (m.sec === 'settings') applySettings(); if (m.sec === 'catalog' && D.catalog.files?.length) buildCatalog(D.catalog.files); if (m.sec === 'userlaws' && typeof flattenLaws === 'function' && LAWS.tree) flattenLaws(); if (!PANE && m.sec !== 'catalog' && m.sec !== 'meta') { dirtyBackup = true; scheduleBackup(); } if (!PANE) updateTopChips(); return; }
+  if (m.t === 'ann') { if (!saveTimers['ann:' + m.key]) annCache.set(m.key, m.arr); if (!PANE) { dirtyBackup = true; scheduleBackup(); } return; }
+  if (m.t === 'dirty') { if (!PANE) { dirtyBackup = true; scheduleBackup(); } return; }
+  if (m.t === 'ttsstop') { if (TTS.playing || TTS.node) TTS.stop(); return; }
+  if (PANE) {
+    if (m.t === 'go') { if (location.hash !== m.hash) location.hash = m.hash; return; }
+    if (m.t === 'back') { splitBack(); return; }
+    if (m.t === 'fs') { FS.canWrite = m.canWrite; FS.rootName = m.rootName; FS.parentMode = m.mode; return; }
+    return;
+  }
+  // ---- tela principal: atende o quadro ----
+  if (m.t === 'hello') { SPLIT.ready = true; splitPost({ t: 'fs', canWrite: FS.writable(), rootName: FS.rootName, mode: FS.mode }); const q = SPLIT.queue; SPLIT.queue = []; q.forEach(splitPost); splitPost({ t: 'reply', id: m.id, v: { canWrite: FS.writable(), rootName: FS.rootName, mode: FS.mode } }); return; }
+  if (m.t === 'route') { const s = splitCfg(); if (s.route !== m.hash) { s.route = m.hash; save('settings'); } splitBar(); return; }
+  if (m.t === 'getfile') { try { const f = await FS.getFile(m.path); splitPost({ t: 'reply', id: m.id, v: f }); } catch (er) { splitPost({ t: 'reply', id: m.id, err: er.message, notHere: !!er.notHere }); } return; }
+  if (m.t === 'write') { try { await FS.writeFile(m.path, m.data); splitPost({ t: 'reply', id: m.id, v: true }); } catch (er) { splitPost({ t: 'reply', id: m.id, err: er.message }); } return; }
+  if (m.t === 'open') { splitGo(m.hash); return; }
+});
+
+/* ---- quadro (segunda tela) ---- */
+async function paneBoot() {
+  document.body.classList.add('pane');
+  FS.mode = 'pane'; FS.canWrite = false;
+  try { const r = await Promise.race([splitAsk({ t: 'hello' }), new Promise(r => setTimeout(() => r(null), 4000))]); if (r) { FS.canWrite = r.canWrite; FS.rootName = r.rootName; FS.parentMode = r.mode; } } catch { }
+  if (D.catalog.files?.length) { buildCatalog(D.catalog.files); FS.rootName = FS.rootName || D.catalog.root; loadLaws().catch(() => { }); }
+  route();
+  window.addEventListener('hashchange', () => splitPost({ t: 'route', hash: location.hash }));
+  splitPost({ t: 'route', hash: location.hash });
+}
+
+/* ---- tela principal ---- */
+function splitCfg() { D.settings.split = D.settings.split || { on: false, route: '#/leis', ratio: .5, dir: '' }; return D.settings.split; }
+function splitDir() { const s = splitCfg(); return s.dir || (innerWidth < innerHeight * .9 ? 'col' : 'row'); }
+function splitApply() {
+  const w = $('#work'); if (!w) return; const s = splitCfg(); const on = !!s.on && !PANE;
+  w.classList.toggle('split', on); w.classList.toggle('col', splitDir() === 'col');
+  w.style.setProperty('--sa', on ? s.ratio : 1); w.style.setProperty('--sb', on ? 1 - s.ratio : 0);
+  const sb = $('#splitBtn'); if (sb) sb.classList.toggle('on', on);
+  setTimeout(() => window.dispatchEvent(new Event('resize')), 60);
+}
+function splitOpen(hash) {
+  if (PANE) return splitPost({ t: 'open', hash });
+  const s = splitCfg(); s.on = true; if (hash) s.route = hash; save('settings');
+  let pane = $('#spane');
+  if (!pane) {
+    const w = $('#work');
+    w.insertAdjacentHTML('beforeend', `<div class="sdiv" id="sdiv" title="Arraste para ajustar (duplo clique: metade)"><span></span></div>
+    <div class="spane" id="spane"><div class="sbar" id="sbar"></div><iframe id="sframe" title="Segunda tela"></iframe></div>`);
+    pane = $('#spane'); SPLIT.frame = $('#sframe'); SPLIT.ready = false;
+    const base = location.href.split('#')[0]; const u = base + (base.includes('?') ? '&' : '?') + 'pane=1';
+    SPLIT.frame.src = u + (s.route || '#/leis');
+    splitDivider();
+  } else if (hash) splitGo(hash);
+  splitBar(); splitApply();
+}
+function splitClose() {
+  const s = splitCfg(); s.on = false; save('settings');
+  if (SPLIT.frame) { try { splitPost({ t: 'ttsstop' }); } catch { } }
+  $('#spane')?.remove(); $('#sdiv')?.remove(); SPLIT.frame = null; SPLIT.ready = false; SPLIT.queue = [];
+  splitApply();
+}
+function splitToggle() { if (splitCfg().on && $('#spane')) splitClose(); else splitOpen(); }
+function splitGo(hash) { const s = splitCfg(); s.route = hash; save('settings'); if (!$('#spane')) return splitOpen(hash); splitPost({ t: 'go', hash }); splitBar(); }
+function splitSwap() {
+  const s = splitCfg(); const mine = location.hash || '#/hoje'; const other = s.route || '#/leis';
+  splitGo(mine); location.hash = other;
+}
+function splitTitle(h) {
+  h = decodeURIComponent(h || ''); let m;
+  if ((m = h.match(/^#\/lei\/(.+)/))) { const l = LAWS.flat.find(x => x.key === m[1]); return '⚖️ ' + (l ? l.name : 'Lei'); }
+  if ((m = h.match(/^#\/ler\/(.+)/))) return '📄 ' + m[1].split('/').pop();
+  if ((m = h.match(/^#\/nota\/(.+)/))) return '✎ ' + (D.notes[m[1]]?.title || 'Anotação');
+  const r = (h.match(/^#\/([^/?]+)/) || [])[1] || 'hoje'; const n = NAV.find(x => x !== '-' && x[0] === r); return n ? n[1] + ' ' + n[2] : h;
+}
+function splitBar() {
+  const b = $('#sbar'); if (!b) return; const s = splitCfg();
+  if (!b.dataset.built) {
+    b.dataset.built = '1';
+    b.innerHTML = `<button class="iconbtn sm" data-s="back" title="Voltar">⬅</button>
+      <div class="ssearch"><input id="sfind" type="search" placeholder="Abrir aqui: lei, PDF, apostila…" autocomplete="off"><div class="sres" id="sres"></div></div>
+      <span class="stitle small muted" id="stitle"></span>
+      <button class="iconbtn sm" data-s="leis" title="Legislação">⚖️</button>
+      <button class="iconbtn sm" data-s="bib" title="Cursos e materiais">🎓</button>
+      <button class="iconbtn sm" data-s="swap" title="Trocar os lados">⇄</button>
+      <button class="iconbtn sm" data-s="dir" title="Lado a lado / um em cima do outro">⬍</button>
+      <button class="iconbtn sm" data-s="close" title="Fechar a segunda tela">✕</button>`;
+    b.onclick = e => { const k = e.target.closest('[data-s]')?.dataset.s; if (!k) return; const s = splitCfg();
+      if (k === 'back') splitPost({ t: 'back' }); if (k === 'leis') splitGo('#/leis'); if (k === 'bib') splitGo('#/biblioteca'); if (k === 'swap') splitSwap(); if (k === 'close') splitClose();
+      if (k === 'dir') { s.dir = splitDir() === 'col' ? 'row' : 'col'; save('settings'); splitApply(); splitBar(); } };
+    const inp = $('#sfind', b), res = $('#sres', b);
+    const show = () => { const q = norm(inp.value.trim()); if (q.length < 2) { res.innerHTML = ''; res.style.display = 'none'; return; }
+      const ws = q.split(/\s+/); const hit = t => { const n = norm(t); return ws.every(w => n.includes(w)); };
+      const laws = LAWS.flat.filter(l => hit(l.name + ' ' + (l.tags || []).join(' '))).slice(0, 8).map(l => ({ h: '#/lei/' + encodeURIComponent(l.key), t: '⚖️ ' + l.name, s: l.folder || '' }));
+      const files = CAT.filter(f => ['pdf', 'docx', 'txt', 'html', 'video', 'img'].includes(f.kind) && hit(f.path)).slice(0, 10).map(f => ({ h: '#/ler/' + encodeURIComponent(f.path), t: '📄 ' + f.name, s: f.path.split('/').slice(0, -1).join(' › ') }));
+      const notes = Object.values(D.notes).filter(n => hit(n.title || '')).slice(0, 4).map(n => ({ h: '#/nota/' + n.id, t: '✎ ' + n.title, s: 'Minhas anotações' }));
+      const all = [...laws, ...files, ...notes];
+      res.innerHTML = all.length ? all.map(x => `<div class="sitem" data-h="${esc(x.h)}"><div>${esc(x.t)}</div><div class="small muted">${esc(x.s)}</div></div>`).join('') : '<div class="sitem muted">Nada encontrado</div>';
+      res.style.display = 'block'; };
+    inp.addEventListener('input', debounce(show, 150)); inp.addEventListener('focus', show);
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') { const f = $('.sitem[data-h]', res); if (f) f.click(); } if (e.key === 'Escape') { inp.value = ''; show(); inp.blur(); } });
+    res.addEventListener('mousedown', e => e.preventDefault());
+    res.onclick = e => { const it = e.target.closest('[data-h]'); if (!it) return; splitGo(it.dataset.h); inp.value = ''; res.style.display = 'none'; inp.blur(); };
+    inp.addEventListener('blur', () => setTimeout(() => { res.style.display = 'none'; }, 150));
+  }
+  $('#stitle', b).textContent = splitTitle(s.route);
+  $('[data-s="dir"]', b).textContent = splitDir() === 'col' ? '⬌' : '⬍';
+}
+function splitDivider() {
+  const d = $('#sdiv'), w = $('#work'); if (!d) return;
+  d.addEventListener('pointerdown', e => {
+    e.preventDefault(); try { d.setPointerCapture(e.pointerId); } catch { } w.classList.add('dragging');
+    const r = w.getBoundingClientRect(); const col = splitDir() === 'col'; const s = splitCfg();
+    const mv = ev => { const f = col ? (ev.clientY - r.top) / r.height : (ev.clientX - r.left) / r.width; s.ratio = clamp(f, .2, .8); w.style.setProperty('--sa', s.ratio); w.style.setProperty('--sb', 1 - s.ratio); };
+    const up = () => { d.removeEventListener('pointermove', mv); d.removeEventListener('pointerup', up); d.removeEventListener('pointercancel', up); w.classList.remove('dragging'); save('settings'); window.dispatchEvent(new Event('resize')); };
+    d.addEventListener('pointermove', mv); d.addEventListener('pointerup', up); d.addEventListener('pointercancel', up);
+  });
+  d.addEventListener('dblclick', () => { splitCfg().ratio = .5; save('settings'); splitApply(); });
+}
+window.addEventListener('resize', debounce(() => { if (!PANE && splitCfg().on && !splitCfg().dir) { const w = $('#work'); if (w && w.classList.contains('col') !== (splitDir() === 'col')) { splitApply(); splitBar(); } } }, 200));
+// botão "abrir ao lado" usado pelas telas de material e de lei
+function splitHere(hash) { if (PANE) splitPost({ t: 'open', hash }); else splitOpen(hash); }
+// botão das barras de material e de lei: leva a página para o outro lado
+function sideBtn(cls = 'tb') { return PANE ? `<button class="${cls}" data-side="1" title="Abrir esta página na tela principal">⧉</button>` : `<button class="${cls}" data-side="1" title="Abrir esta página ao lado (tela dividida)">◫</button>`; }
+// histórico próprio de cada tela: o "voltar" do navegador mistura as duas telas, então cada lado guarda o seu
+SPLIT.hist = []; SPLIT.goingBack = false;
+window.addEventListener('hashchange', e => { if (SPLIT.goingBack) { SPLIT.goingBack = false; return; } try { const h = new URL(e.oldURL).hash; if (h && h !== location.hash) { SPLIT.hist.push(h); if (SPLIT.hist.length > 60) SPLIT.hist.shift(); } } catch { } });
+function splitBack(fallback) { const prev = SPLIT.hist.pop(); const to = prev || fallback || (PANE ? '#/leis' : '#/hoje'); if (to === location.hash) return; SPLIT.goingBack = true; location.hash = to; }
+function splitLeave() { splitBack(); }
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('[data-side]'); if (!b) return; e.preventDefault(); e.stopPropagation();
+  const h = location.hash; if (PANE) splitPost({ t: 'main', hash: h }); else splitOpen(h); splitLeave();
+}, true);
+window.addEventListener('message', e => { const m = e.data; if (!PANE && m && m.__pe && m.t === 'main' && e.source === splitOther()) location.hash = m.hash; });
 
 </script>
 </body></html>

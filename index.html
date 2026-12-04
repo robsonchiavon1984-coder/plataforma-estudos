@@ -392,6 +392,14 @@ body.focus .outline{display:none}
 body.pane .side,body.pane .top{display:none!important}
 body.pane .view:not(.full){padding:16px 18px 80px}
 @media (pointer:coarse){.sdiv{flex-basis:18px}.sbar .iconbtn.sm{width:38px;height:38px}}
+.webpane{flex:1;overflow:auto;min-height:0}
+.webpane[hidden],.spane iframe[hidden]{display:none!important}
+.wpin{padding:14px 16px 60px;display:flex;flex-direction:column;gap:10px}
+.wpin #wq{flex:1;min-width:0;padding:9px 14px;border-radius:22px;border:1px solid var(--line);background:var(--panel2)}
+.wchips{display:flex;flex-wrap:wrap;gap:6px}
+.wchips .chip{cursor:pointer;border:1px solid var(--line);background:var(--panel2)}
+.wchips .chip.on{background:var(--accsoft);border-color:var(--acc);color:var(--acc)}
+.wans a{word-break:break-word}
 </style></head>
 <body><div style="padding:40px;font-family:sans-serif">Carregando a plataforma…</div>
 <script>/**
@@ -913,6 +921,7 @@ function shell() {
       <button class="btn sm pri" id="addBtn" title="Inserir novos conteúdos">＋ Adicionar</button>
       <span class="chip" id="xpchip" title="Sequência, XP de hoje e nível"></span>
       <button class="iconbtn" id="aiBtn" title="Assistente Gemini: conversar sobre o que está aberto, gerar flashcards e simulados">🤖</button>
+      <button class="iconbtn" id="webBtn" title="Pesquisar na internet ao lado (Google), sem sair da página">🌐</button>
       <button class="iconbtn" id="splitBtn" title="Dividir a tela: abrir uma lei, PDF ou apostila ao lado">◫</button>
       <button class="iconbtn" id="ttsBtn" title="Leitor em voz (ler a seleção ou o material aberto)">🔊</button>
       <div style="position:relative"><button class="iconbtn" id="bellBtn" title="Notificações">🔔<span class="dot" id="belldot" style="display:none"></span></button></div>
@@ -930,6 +939,7 @@ function shell() {
   $('#bellBtn').onclick = toggleNotifs;
   $('#ttsBtn').onclick = () => TTS.startAuto();
   $('#splitBtn').onclick = () => splitToggle();
+  $('#webBtn').onmousedown = e => e.preventDefault(); $('#webBtn').onclick = () => webOpenSide();
   $('#aiBtn').onmousedown = e => e.preventDefault(); $('#aiBtn').onclick = () => { if ($('#aipane')) $('#aipane').remove(); else aiOpen(); };
   $('#addBtn').onclick = addContentDialog;
   $('#gsearch').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.value.trim()) location.hash = '#/busca/' + encodeURIComponent(e.target.value.trim()); });
@@ -1520,7 +1530,7 @@ function pdfMouseUp(e) {
     if (['hl', 'ul', 'st'].includes(P.tool)) { createTextMarks(P.tool, s, P.color); getSelection().removeAllRanges(); return; }
     if (P.tool === 'read') {
       closePopups(); const r = getSelection().getRangeAt(0).getBoundingClientRect();
-      const p = el(`<div class="popup"><span class="small muted" style="padding:0 4px">Grifar:</span>${COLORS.slice(0, 7).map(c => `<span class="sw" data-c="${c}" style="background:${c}"></span>`).join('')}<button class="btn sm" data-p="ul">U̲</button><button class="btn sm" data-p="st">S̶</button><button class="btn sm" data-p="note">🗒 Nota</button><button class="btn sm" data-p="tts">🔊 Ler</button><button class="btn sm" data-p="fc">🃏 Flashcard</button><button class="btn sm" data-p="q">✍️ Questão</button><button class="btn sm" data-p="ai">🤖 IA</button><button class="btn sm" data-p="copy">⧉</button></div>`);
+      const p = el(`<div class="popup"><span class="small muted" style="padding:0 4px">Grifar:</span>${COLORS.slice(0, 7).map(c => `<span class="sw" data-c="${c}" style="background:${c}"></span>`).join('')}<button class="btn sm" data-p="ul">U̲</button><button class="btn sm" data-p="st">S̶</button><button class="btn sm" data-p="note">🗒 Nota</button><button class="btn sm" data-p="tts">🔊 Ler</button><button class="btn sm" data-websel="1" title="Pesquisar este trecho na internet, ao lado">🌐</button><button class="btn sm" data-p="fc">🃏 Flashcard</button><button class="btn sm" data-p="q">✍️ Questão</button><button class="btn sm" data-p="ai">🤖 IA</button><button class="btn sm" data-p="copy">⧉</button></div>`);
       document.body.appendChild(p); p.style.left = clamp(r.left, 8, innerWidth - 450) + 'px'; p.style.top = clamp(r.bottom + 8, 8, innerHeight - 90) + 'px';
       p.onmousedown = ev => ev.preventDefault();
       p.onclick = async ev => {
@@ -1799,7 +1809,7 @@ function docMouseUp(e) {
     const s = getSelection(); if (!s.rangeCount || s.isCollapsed || !paper.contains(s.anchorNode)) return;
     if (e.target.closest && e.target.closest('.popup,.tbar')) return;
     closePopups(); const r = s.getRangeAt(0).getBoundingClientRect();
-    const p = el(`<div class="popup">${HCOL.map(c => `<span class="sw" data-hc="${c}" style="background:${c}" title="Destacar"></span>`).join('')}<span style="width:6px"></span>${TCOL.slice(1, 6).map(c => `<span class="sw" data-fc="${c}" style="background:${c};border-radius:3px" title="Cor do texto"></span>`).join('')}<button class="btn sm" data-q="b"><b>N</b></button><button class="btn sm" data-q="u"><u>S</u></button><button class="btn sm" data-q="clr" title="Limpar formatação">⌧</button><button class="btn sm" data-q="cmt">💬</button><button class="btn sm" data-q="tts">🔊 Ler</button><button class="btn sm" data-q="fc">🃏</button><button class="btn sm" data-q="q">✍️</button><button class="btn sm" data-q="ai" title="Perguntar à IA sobre o trecho">🤖</button></div>`);
+    const p = el(`<div class="popup">${HCOL.map(c => `<span class="sw" data-hc="${c}" style="background:${c}" title="Destacar"></span>`).join('')}<span style="width:6px"></span>${TCOL.slice(1, 6).map(c => `<span class="sw" data-fc="${c}" style="background:${c};border-radius:3px" title="Cor do texto"></span>`).join('')}<button class="btn sm" data-q="b"><b>N</b></button><button class="btn sm" data-q="u"><u>S</u></button><button class="btn sm" data-q="clr" title="Limpar formatação">⌧</button><button class="btn sm" data-q="cmt">💬</button><button class="btn sm" data-q="tts">🔊 Ler</button><button class="btn sm" data-websel="1" title="Pesquisar este trecho na internet, ao lado">🌐</button><button class="btn sm" data-q="fc">🃏</button><button class="btn sm" data-q="q">✍️</button><button class="btn sm" data-q="ai" title="Perguntar à IA sobre o trecho">🤖</button></div>`);
     document.body.appendChild(p); p.style.left = clamp(r.left, 8, innerWidth - 450) + 'px'; p.style.top = clamp(r.bottom + 8, 8, innerHeight - 90) + 'px';
     p.onmousedown = ev => ev.preventDefault();
     p.onclick = ev => {
@@ -3157,15 +3167,16 @@ Responda sempre em português do Brasil, em prosa clara e didática, com exemplo
 Honestidade acadêmica estrita: nunca invente julgados, números de processos, súmulas, temas ou autores. Se não tiver certeza de uma referência, diga expressamente que precisa ser conferida na fonte oficial.
 Quando houver um TEXTO DE REFERÊNCIA, baseie-se nele e indique os dispositivos (artigos, parágrafos, incisos) ou páginas de onde tirou cada ponto.
 Ao tratar de pegadinhas de prova, explique a distinção entre os institutos.`;
-async function gemCall({ contents, json = false, onDelta, signal, sys = GEM_SYS, temp }) {
+async function gemCall({ contents, json = false, onDelta, signal, sys = GEM_SYS, temp, tools }) {
   const c = await gemCfg(); if (!c.key) throw new Error('Configure a chave da API do Gemini (botão ⚙ no assistente).');
   if (!c.models.length || Date.now() - c.modelsAt > 864e5) await gemRefreshModels(true);
   const model = gemResolveModel(c);
   const body = { contents, systemInstruction: { parts: [{ text: sys }] }, generationConfig: { temperature: temp ?? c.temp ?? .4, ...(json ? { responseMimeType: 'application/json' } : {}) } };
+  if (tools) body.tools = tools;
   if (!onDelta) {
     const r = await fetch(`${GAPI}/models/${model}:generateContent?key=${encodeURIComponent(c.key)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal });
     const j = await r.json(); if (!r.ok) throw new Error(j.error?.message || 'HTTP ' + r.status);
-    return { text: (j.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join(''), model };
+    return { text: (j.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join(''), model, grounding: j.candidates?.[0]?.groundingMetadata || null };
   }
   const r = await fetch(`${GAPI}/models/${model}:streamGenerateContent?alt=sse&key=${encodeURIComponent(c.key)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal });
   if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.error?.message || 'HTTP ' + r.status); }
@@ -3499,10 +3510,11 @@ window.addEventListener('message', async e => {
   }
   // ---- tela principal: atende o quadro ----
   if (m.t === 'hello') { SPLIT.ready = true; splitPost({ t: 'fs', canWrite: FS.writable(), rootName: FS.rootName, mode: FS.mode }); const q = SPLIT.queue; SPLIT.queue = []; q.forEach(splitPost); splitPost({ t: 'reply', id: m.id, v: { canWrite: FS.writable(), rootName: FS.rootName, mode: FS.mode } }); return; }
-  if (m.t === 'route') { const s = splitCfg(); if (s.route !== m.hash) { s.route = m.hash; save('settings'); } splitBar(); return; }
+  if (m.t === 'route') { const s = splitCfg(); if (s.route === '#web') return; if (s.route !== m.hash) { s.route = m.hash; save('settings'); } splitBar(); return; }
   if (m.t === 'getfile') { try { const f = await FS.getFile(m.path); splitPost({ t: 'reply', id: m.id, v: f }); } catch (er) { splitPost({ t: 'reply', id: m.id, err: er.message, notHere: !!er.notHere }); } return; }
   if (m.t === 'write') { try { await FS.writeFile(m.path, m.data); splitPost({ t: 'reply', id: m.id, v: true }); } catch (er) { splitPost({ t: 'reply', id: m.id, err: er.message }); } return; }
   if (m.t === 'open') { splitGo(m.hash); return; }
+  if (m.t === 'websearch') { webOpenSide(m.q); return; }
 });
 
 /* ---- quadro (segunda tela) ---- */
@@ -3529,31 +3541,40 @@ function splitApply() {
 function splitOpen(hash) {
   if (PANE) return splitPost({ t: 'open', hash });
   const s = splitCfg(); s.on = true; if (hash) s.route = hash; save('settings');
-  let pane = $('#spane');
-  if (!pane) {
-    const w = $('#work');
-    w.insertAdjacentHTML('beforeend', `<div class="sdiv" id="sdiv" title="Arraste para ajustar (duplo clique: metade)"><span></span></div>
-    <div class="spane" id="spane"><div class="sbar" id="sbar"></div><iframe id="sframe" title="Segunda tela"></iframe></div>`);
-    pane = $('#spane'); SPLIT.frame = $('#sframe'); SPLIT.ready = false;
-    const base = location.href.split('#')[0]; const u = base + (base.includes('?') ? '&' : '?') + 'pane=1';
-    SPLIT.frame.src = u + (s.route || '#/leis');
+  if (!$('#spane')) {
+    $('#work').insertAdjacentHTML('beforeend', `<div class="sdiv" id="sdiv" title="Arraste para ajustar (duplo clique: metade)"><span></span></div>
+    <div class="spane" id="spane"><div class="sbar" id="sbar"></div><div class="webpane" id="swebp" hidden></div></div>`);
     splitDivider();
-  } else if (hash) splitGo(hash);
-  splitBar(); splitApply();
+  }
+  splitShow(); splitBar(); splitApply();
+}
+function splitShow() {
+  const s = splitCfg(); const web = s.route === '#web'; const wp = $('#swebp'); if (!wp) return;
+  wp.hidden = !web; if (web) webPaneRender();
+  if (!web) {
+    if (!SPLIT.frame) {
+      const f = document.createElement('iframe'); f.id = 'sframe'; f.title = 'Segunda tela'; SPLIT.frame = f; SPLIT.ready = false;
+      const base = location.href.split('#')[0]; f.src = base + (base.includes('?') ? '&' : '?') + 'pane=1' + (s.route || '#/leis');
+      $('#spane').appendChild(f);
+    } else splitPost({ t: 'go', hash: s.route });
+  }
+  if (SPLIT.frame) SPLIT.frame.hidden = web;
 }
 function splitClose() {
   const s = splitCfg(); s.on = false; save('settings');
   if (SPLIT.frame) { try { splitPost({ t: 'ttsstop' }); } catch { } }
-  $('#spane')?.remove(); $('#sdiv')?.remove(); SPLIT.frame = null; SPLIT.ready = false; SPLIT.queue = [];
+  webWinClose(); $('#spane')?.remove(); $('#sdiv')?.remove(); SPLIT.frame = null; SPLIT.ready = false; SPLIT.queue = [];
   splitApply();
 }
 function splitToggle() { if (splitCfg().on && $('#spane')) splitClose(); else splitOpen(); }
-function splitGo(hash) { const s = splitCfg(); s.route = hash; save('settings'); if (!$('#spane')) return splitOpen(hash); splitPost({ t: 'go', hash }); splitBar(); }
+function splitGo(hash) { const s = splitCfg(); if (hash === '#web' && s.route && s.route !== '#web') SPLIT.lastApp = s.route; s.route = hash; save('settings'); if (!$('#spane')) return splitOpen(hash); splitShow(); splitBar(); }
 function splitSwap() {
   const s = splitCfg(); const mine = location.hash || '#/hoje'; const other = s.route || '#/leis';
+  if (other === '#web') return toast('A pesquisa na internet fica sempre na segunda tela.');
   splitGo(mine); location.hash = other;
 }
 function splitTitle(h) {
+  if (h === '#web') return '🌐 Pesquisa na internet';
   h = decodeURIComponent(h || ''); let m;
   if ((m = h.match(/^#\/lei\/(.+)/))) { const l = LAWS.flat.find(x => x.key === m[1]); return '⚖️ ' + (l ? l.name : 'Lei'); }
   if ((m = h.match(/^#\/ler\/(.+)/))) return '📄 ' + m[1].split('/').pop();
@@ -3569,11 +3590,12 @@ function splitBar() {
       <span class="stitle small muted" id="stitle"></span>
       <button class="iconbtn sm" data-s="leis" title="Legislação">⚖️</button>
       <button class="iconbtn sm" data-s="bib" title="Cursos e materiais">🎓</button>
+      <button class="iconbtn sm" data-s="web" title="Pesquisar na internet (Google)">🌐</button>
       <button class="iconbtn sm" data-s="swap" title="Trocar os lados">⇄</button>
       <button class="iconbtn sm" data-s="dir" title="Lado a lado / um em cima do outro">⬍</button>
       <button class="iconbtn sm" data-s="close" title="Fechar a segunda tela">✕</button>`;
     b.onclick = e => { const k = e.target.closest('[data-s]')?.dataset.s; if (!k) return; const s = splitCfg();
-      if (k === 'back') splitPost({ t: 'back' }); if (k === 'leis') splitGo('#/leis'); if (k === 'bib') splitGo('#/biblioteca'); if (k === 'swap') splitSwap(); if (k === 'close') splitClose();
+      if (k === 'back') { if (s.route === '#web') return splitGo(SPLIT.lastApp || '#/leis'); splitPost({ t: 'back' }); } if (k === 'leis') splitGo('#/leis'); if (k === 'bib') splitGo('#/biblioteca'); if (k === 'web') splitGo('#web'); if (k === 'swap') splitSwap(); if (k === 'close') splitClose();
       if (k === 'dir') { s.dir = splitDir() === 'col' ? 'row' : 'col'; save('settings'); splitApply(); splitBar(); } };
     const inp = $('#sfind', b), res = $('#sres', b);
     const show = () => { const q = norm(inp.value.trim()); if (q.length < 2) { res.innerHTML = ''; res.style.display = 'none'; return; }
@@ -3619,6 +3641,94 @@ document.addEventListener('click', e => {
   const h = location.hash; if (PANE) splitPost({ t: 'main', hash: h }); else splitOpen(h); splitLeave();
 }, true);
 window.addEventListener('message', e => { const m = e.data; if (!PANE && m && m.__pe && m.t === 'main' && e.source === splitOther()) location.hash = m.hash; });
+
+/* ===================== Pesquisa na internet ao lado =====================
+   O Google e a maioria dos sites (Jusbrasil, STF, STJ…) proíbem ser exibidos dentro de outra página.
+   Por isso, no computador, a pesquisa abre numa janela do Chrome encaixada por cima da segunda tela;
+   no iPad, numa aba do Safari. A resposta do Gemini com fontes do Google aparece aqui mesmo. */
+const WEB_SITES = [['', 'Web'], ['site:stf.jus.br OR site:stj.jus.br', 'Jurisprudência STF/STJ'], ['site:tjsc.jus.br', 'TJSC'], ['site:planalto.gov.br', 'Legislação (Planalto)'], ['site:jusbrasil.com.br', 'Jusbrasil'], ['site:dizerodireito.com.br OR site:conjur.com.br OR site:migalhas.com.br', 'Artigos jurídicos']];
+function webPrefill() { const sel = getSelection(); const t = sel && !sel.isCollapsed ? sel.toString().replace(/\s+/g, ' ').trim() : ''; return t.length > 300 ? t.slice(0, 300) : t; }
+function webOpenSide(q) { SPLIT.webQ = q || webPrefill() || SPLIT.webQ || ''; splitGo('#web'); setTimeout(() => { const i = $('#wq'); if (i) { i.value = SPLIT.webQ; i.focus(); } }, 50); }
+function webPaneRender() {
+  const wp = $('#swebp'); if (!wp) return;
+  if (!wp.dataset.built) {
+    wp.dataset.built = '1'; const site = D.settings.webSite || '';
+    wp.innerHTML = `<div class="wpin">
+      <div class="row" style="gap:6px;flex-wrap:nowrap"><input id="wq" type="search" placeholder="Pesquisar no Google ou digitar um endereço…" enterkeyhint="search"><button class="btn pri" id="wgo">🔎 Google</button></div>
+      <div class="wchips" id="wsite">${WEB_SITES.map(([v, l]) => `<button class="chip ${v === site ? 'on' : ''}" data-v="${esc(v)}">${esc(l)}</button>`).join('')}</div>
+      <div class="row" style="gap:6px"><button class="btn" id="wgem" title="O Gemini pesquisa no Google e responde aqui, com as fontes">🤖 Perguntar ao Gemini (com fontes do Google)</button></div>
+      <div class="wstat small" id="wstat"></div>
+      <div class="wans" id="wans"></div>
+      <div id="whist"></div></div>`;
+    const q = $('#wq', wp);
+    $('#wsite', wp).onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; D.settings.webSite = b.dataset.v; save('settings'); $$('#wsite .chip', wp).forEach(x => x.classList.toggle('on', x === b)); if (q.value.trim()) webSearch(q.value); };
+    $('#wgo', wp).onclick = () => webSearch(q.value);
+    q.addEventListener('keydown', e => { if (e.key === 'Enter') webSearch(q.value); });
+    $('#wgem', wp).onclick = () => webGemini(q.value);
+    wp.addEventListener('click', e => {
+      const h = e.target.closest('[data-hq]'); if (h) { q.value = h.dataset.hq; webSearch(q.value); return; }
+      const a = e.target.closest('a[data-web]'); if (a) { e.preventDefault(); webOpen(a.dataset.web); return; }
+      const w = e.target.closest('[data-w]'); if (!w) return; const k = w.dataset.w;
+      if (k === 'front') { if (SPLIT.win && !SPLIT.win.closed) SPLIT.win.focus(); }
+      if (k === 'refit') { if (SPLIT.webUrl) { webWinClose(); webOpen(SPLIT.webUrl); } }
+      if (k === 'close') webWinClose();
+      if (k === 'tab') { if (SPLIT.webUrl) window.open(SPLIT.webUrl, '_blank'); }
+      if (k === 'gemcfg') gemSettings();
+      if (k === 'clr') { D.settings.webHist = []; save('settings'); webHist(); }
+    });
+  }
+  webHist(); webWinSync();
+}
+function webHist() {
+  const h = $('#whist'); if (!h) return; const list = D.settings.webHist || [];
+  h.innerHTML = list.length ? `<div class="row small muted" style="margin-top:14px"><span>Pesquisas recentes</span><span class="spacer"></span><button class="btn sm ghost" data-w="clr">Limpar</button></div>` + list.map(x => `<div class="sitem" data-hq="${esc(x)}">🔎 ${esc(x)}</div>`).join('') : '';
+}
+function webRemember(q) { const l = (D.settings.webHist || []).filter(x => x !== q); l.unshift(q); D.settings.webHist = l.slice(0, 15); save('settings'); webHist(); }
+function webSearch(q) {
+  q = String(q || '').trim(); if (!q) { $('#wq')?.focus(); return; }
+  webRemember(q);
+  if (/^(https?:\/\/)?[\w-]+(\.[\w-]+)+(\/\S*)?$/i.test(q) && !/\s/.test(q)) return webOpen(/^https?:/i.test(q) ? q : 'https://' + q);
+  const site = D.settings.webSite || '';
+  webOpen('https://www.google.com/search?hl=pt-BR&q=' + encodeURIComponent(site ? q + ' ' + site : q));
+}
+function webIsMobile() { return FABER.isIOS() || /Android/i.test(navigator.userAgent); }
+function webOpen(url) {
+  SPLIT.webUrl = url;
+  if (webIsMobile()) { window.open(url, '_blank'); webWinSync('tab'); return; }
+  if (SPLIT.win && !SPLIT.win.closed) { try { SPLIT.win.location.href = url; } catch { window.open(url, 'jusPesquisa'); } SPLIT.win.focus(); webWinSync(); return; }
+  // janela encaixada exatamente sobre a área da segunda tela
+  const box = ($('#swebp') && !$('#swebp').hidden ? $('#spane') : $('#work')).getBoundingClientRect();
+  const bx = Math.max(0, (outerWidth - innerWidth) / 2), by = Math.max(0, outerHeight - innerHeight - bx);
+  const L = Math.round(screenX + bx + box.left), T = Math.round(screenY + by + box.top), W = Math.round(box.width), H = Math.round(box.height);
+  const w = window.open(url, 'jusPesquisa', `popup=yes,left=${L},top=${T},width=${Math.max(380, W)},height=${Math.max(400, H)}`);
+  SPLIT.win = w || null; webWinSync(w ? '' : 'blocked');
+  if (w) { clearInterval(SPLIT.winT); SPLIT.winT = setInterval(() => { if (!SPLIT.win || SPLIT.win.closed) { clearInterval(SPLIT.winT); SPLIT.win = null; webWinSync(); } }, 1000); }
+}
+function webWinClose() { try { if (SPLIT.win && !SPLIT.win.closed) SPLIT.win.close(); } catch { } SPLIT.win = null; clearInterval(SPLIT.winT); webWinSync(); }
+function webWinSync(st) {
+  const e = $('#wstat'); if (!e) return;
+  if (st === 'blocked') { e.innerHTML = '<div class="banner warn">O Chrome bloqueou a janela de pesquisa. Clique no ícone de janela bloqueada, à direita da barra de endereços, escolha “Sempre permitir pop-ups” e tente de novo.</div>'; return; }
+  if (st === 'tab') { e.innerHTML = '<div class="banner">A pesquisa abriu numa nova aba do Safari. Para ver lado a lado com a plataforma, use a divisão de tela do próprio iPad (Split View) com duas janelas do Safari. Para não sair daqui, use o botão do Gemini: a resposta e as fontes aparecem nesta tela.</div>'; return; }
+  e.innerHTML = SPLIT.win && !SPLIT.win.closed ? `<div class="banner">A pesquisa está numa janela do Chrome encaixada sobre esta área. <span class="row" style="gap:6px;margin-top:6px"><button class="btn sm" data-w="front">↥ Trazer para a frente</button><button class="btn sm" data-w="refit">⊡ Encaixar de novo</button><button class="btn sm" data-w="tab">↗ Abrir em aba</button><button class="btn sm" data-w="close">✕ Fechar a janela</button></span></div>` : '<p class="muted" style="margin:4px 0 0">O Google não permite ser exibido dentro de outra página; por isso a pesquisa abre numa janela do Chrome encaixada sobre esta área, e você continua lendo à esquerda.</p>';
+}
+async function webGemini(q) {
+  q = String(q || '').trim(); const out = $('#wans'); if (!out) return; if (!q) { $('#wq')?.focus(); return; }
+  webRemember(q); const site = (WEB_SITES.find(x => x[0] === (D.settings.webSite || '')) || [])[1];
+  out.innerHTML = '<p class="muted">🤖 Pesquisando no Google e lendo as fontes…</p>';
+  try {
+    const prompt = `Pesquise na internet e responda em português do Brasil, de forma objetiva e organizada, com foco no direito brasileiro: ${q}${site && site !== 'Web' ? `\nDê preferência a fontes de: ${site}.` : ''}\nCite número de lei, súmula, tema ou julgado apenas quando estiver nas fontes encontradas; se não encontrar confirmação, diga isso.`;
+    const r = await gemCall({ contents: [{ role: 'user', parts: [{ text: prompt }] }], tools: [{ google_search: {} }] });
+    const ch = (r.grounding?.groundingChunks || []).map(c => c.web).filter(Boolean); const seen = new Set();
+    const src = ch.filter(w => !seen.has(w.uri) && seen.add(w.uri));
+    out.innerHTML = `<div class="card" style="margin-top:10px">${md(r.text || 'Sem resposta.')}${src.length ? `<div class="small" style="margin-top:10px"><b>Fontes</b><ol style="margin:6px 0 0 18px;padding:0">${src.map(w => `<li><a href="${esc(w.uri)}" data-web="${esc(w.uri)}" target="_blank" rel="noopener">${esc(w.title || w.uri)}</a></li>`).join('')}</ol></div>` : '<p class="small muted">O Gemini não indicou fontes para esta resposta: confira antes de usar.</p>'}<p class="small muted" style="margin-top:8px">${esc(r.model || '')} · confira sempre na fonte original.</p></div>`;
+  } catch (e) { out.innerHTML = `<div class="banner warn">Gemini: ${esc(e.message)} ${/chave|key/i.test(e.message) ? '<button class="btn sm" data-w="gemcfg">⚙ Configurar a chave</button>' : ''}</div>`; }
+}
+// botão 🌐 nos menus de seleção do PDF e dos textos
+document.addEventListener('mousedown', e => { if (e.target.closest && e.target.closest('[data-websel]')) e.preventDefault(); }, true);
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('[data-websel]'); if (!b) return; e.preventDefault(); e.stopPropagation();
+  const q = webPrefill(); closePopups(); if (PANE) splitPost({ t: 'websearch', q }); else webOpenSide(q);
+}, true);
 
 </script>
 </body></html>

@@ -590,6 +590,11 @@ body.dark input[type=time],body.dark input[type=date]{color-scheme:dark;backgrou
 input[type=time]{padding:8px 10px;border:1px solid var(--glass-brd);border-radius:12px;background:var(--panel2);color:inherit}
 
 .incsrc{border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin:8px 0;background:var(--panel2);opacity:.75}.incsrc.on{opacity:1;border-color:var(--acc)}
+
+.mprow{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:8px 0;border-top:1px solid var(--line)}
+.mpdrop{margin-top:12px;border:2px dashed var(--line);border-radius:14px;padding:16px;text-align:center;background:var(--panel2)}.mpdrop.on{border-color:var(--acc);background:var(--accsoft)}
+.linklike{color:var(--acc);text-decoration:underline;cursor:pointer}
+.mphelp{background:var(--panel2);padding:8px 10px;border-radius:10px;white-space:pre-wrap;font-size:12.5px}
 </style></head>
 <body><div style="padding:40px;font-family:sans-serif">Carregando a plataforma…</div>
 <script>/**
@@ -6177,10 +6182,10 @@ function rAlt(){
 const HC={V:'var(--h-v)',L:'var(--h-l)',A:'var(--h-a)',B:'var(--h-b)',X:'var(--h-x)'};
 function rInc(){
   const sub=LS.get('isub','assuntos');
-  const subs=[['assuntos','Assuntos mais cobrados'],['prec','Precedentes por incidência'],['artigos','Artigos mais cobrados'],['leiseca','Lei seca — magistratura estadual'],['trf5','TRF5 — relevância por ponto'],['tjsc','TJSC — análise verticalizada']];
+  const subs=[['assuntos','Assuntos mais cobrados'],['prec','Precedentes por incidência'],['artigos','Artigos mais cobrados'],['leiseca','Lei seca — magistratura estadual'],['trf5','TRF5 — relevância por ponto'],['tjsc','TJSC — análise verticalizada'],['meus','Meus mapas (outras bancas)']];
   let h=`<h2 class="sec">Mais cobrados</h2><div class="glass panel"><div class="toolbar"><div class="seg">${subs.map(([k,t])=>`<button data-s="${k}" class="${sub===k?'on':''}">${t}</button>`).join('')}</div></div><div id="incbody"></div></div>`;
   $('#v-inc').innerHTML=h;$$('#v-inc .seg button[data-s]').forEach(b=>b.onclick=()=>{LS.set('isub',b.dataset.s);rInc()});
-  ({assuntos:incAssuntos,prec:incPrec,artigos:incArtigos,leiseca:incLeiSeca,trf5:incTrf5,tjsc:incTjsc}[sub]||incAssuntos)();
+  ({assuntos:incAssuntos,prec:incPrec,artigos:incArtigos,leiseca:incLeiSeca,trf5:incTrf5,tjsc:incTjsc,meus:incMeus}[sub]||incAssuntos)();
 }
 function subPrec(dname,subName){const P=precSet(dname);if(!P)return null;const tids=P.temas.filter(t=>t.sub.includes(subName)).map(t=>t.id);if(!tids.length)return null;return {P,tids,n:itemsOf(P,tids).length}}
 function incAssuntos(){
@@ -6853,18 +6858,54 @@ API={
   syncNow:rxLoadUser,
   readText(){const dr=$('#drawer');if(dr&&dr.classList.contains('on'))return {title:'Radar',text:dr.innerText};const sec=$('#v-'+st.view);return {title:'Radar de editais',text:sec?sec.innerText:''}},
   storage(){rxScheduleSave()},
-  // mapas de incidência para o cronograma "Pelo que mais cai"
-  incidencia(){const pl=k=>{try{return platLawFor(LEIS[k])||null}catch(e){return null}};
-    return {inc:D.inc||{},
-      mapleg:Object.fromEntries(Object.entries(D.mapleg||{}).map(([s,ls])=>[s,ls.map(L=>({name:L.name,ref:L.ref,k:L.k,plat:pl(L.k),arts:L.arts||{}}))])),
+  // mapas de incidência para o cronograma "Pelo que mais cai" (os do Radar e os que você incluir)
+  incidencia(){const pl=k=>{try{return platLawFor(LEIS[k])||null}catch(e){return null}};const U=userMaps();
+    const inc=Object.assign({},D.inc||{}),ml=Object.fromEntries(Object.entries(D.mapleg||{}).map(([s,ls])=>[s,ls.map(L=>({name:L.name,ref:L.ref,k:L.k,plat:pl(L.k),arts:L.arts||{}}))]));
+    U.forEach(m=>{inc[m.id]=umTree(m);ml[m.id]=umLaws(m)});
+    return {inc,mapleg:ml,bancas:[['FGV','FGV'],['FCC','FCC'],['JUIZ','cargo de juiz (todas as bancas)']].concat(U.map(m=>[m.id,m.nome+(m.banca?' — '+m.banca:'')])),userMaps:U,
       leiseca:(D.leiseca||[]).map(L=>({nome:L.nome,ref:L.ref,disc:L.disc,k:L.k,plat:pl(L.k),arts:L.arts||{},parcial:!!L.parcial})),
       prec:Object.values(PREC).map(P=>({disc:P.disc,temas:P.temas.map(t=>({id:t.id,nome:t.nome,inc:t.inc||{},itens:(P.byTema[t.id]||[]).map(it=>({id:it.id,tp:it.tp,n:it.n,l:it.l,x:String(it.x||'').slice(0,700),jid:(RXMAP&&RXMAP[it.id])||null}))}))}))}},
+  userMaps(){return userMaps()},
+  saveUserMap(m){const L=userMaps().filter(x=>x.id!==m.id);L.push(m);KV.set('incU',L);if(st.view==='inc')render();return m},
+  delUserMap(id){KV.set('incU',userMaps().filter(x=>x.id!==id));if(st.view==='inc')render()},
+  // edital novo (montado com a IA ou colado): disciplinas, pontos e normas, com as normas ligadas ao catálogo do Radar
+  addEdital(o){const ov=ovGet();const used=new Set(ED.map(e=>e.id));
+    const findLei=nr=>{const n=+String(nr.numero||'').replace(/\D/g,'')||null,y=+nr.ano||null;
+      if(/constitui[çc][ãa]o federal|^cf(\/88)?$/i.test(nr.nome||'')&&!n)return Object.keys(LEIS).find(k=>LEIS[k].t==='CF')||null;
+      if(n){const c=Object.keys(LEIS).filter(k=>+LEIS[k].n===n&&(!y||!LEIS[k].y||+LEIS[k].y===y));if(c.length===1)return c[0];const t=c.find(k=>!nr.tipo||norm(LEIS[k].t)===norm(nr.tipo));if(t)return t;if(c.length)return c[0]}
+      const nn=norm(nr.nome||'');if(nn.length>5){const h=Object.keys(LEIS).find(k=>norm(LEIS[k].nome)===nn||norm(LEIS[k].sigla||'')===nn);if(h)return h}return null};
+    const newLei=nr=>{const T={lei:'LEI',lc:'LC','lei complementar':'LC',decreto:'DEC','decreto-lei':'DL',resolucao:'RES',resolução:'RES',ec:'EC','emenda constitucional':'EC',mp:'MP',constituicao:'CF',constituição:'CF'}[norm(nr.tipo||'')]||(nr.numero?'LEI':'OUT');
+      const k=uid('n');ov.leis[k]={nome:nr.nome||'Norma',t:T,n:+String(nr.numero||'').replace(/\D/g,'')||null,y:+nr.ano||null,uf:nr.uf||undefined};LEIS[k]=ov.leis[k];return k};
+    const disc=(o.disciplinas||[]).map(d=>({d:d.nome||'Disciplina',sec:{},pts:(d.pontos||[]).map((p,i)=>({n:String(p.n||i+1),t:String(p.t||'').trim()})).filter(p=>p.t),
+      leis:(d.normas||[]).map(nr=>{const k=findLei(nr)||newLei(nr);const pts=String(nr.pontos||'').split(/[,;\s]+/).map(x=>x.trim()).filter(Boolean);return [k,pts,[]]})}));
+    let id=uid('x');while(used.has(id))id=uid('x');
+    ov.newEd.push({id,sigla:o.sigla||'Edital',nome:o.nome||'',banca:o.banca||'',data:o.data||'',obsData:o.obsData||'',cor:o.cor||'#475569',cor2:o.cor2||o.cor||'#94a3b8',disc});
+    KV.set('ov',ov);rebuild();setAccent();renderPills();render();try{API.editais()}catch(e){}return id},
   // editais para o cronograma e a contagem regressiva da plataforma (também guarda um resumo para a página Hoje)
   editais(){const sl=e=>({id:e.id,sigla:e.sigla,nome:e.nome||'',banca:e.banca||'',data:e.data||'',cor:e.cor,disc:(e.disc||[]).map(d=>({d:dkey(d.d),pts:(d.pts||[]).map(p=>({n:p.n,t:String(p.t||'')})),leis:(d.leis||[]).map(l=>({k:l[0],nome:leiTitulo(l[0]),plat:platLawFor(LEIS[l[0]]),arts:arts(l[0])||0}))}))});
     const list=ED.map(e=>Object.assign(sl(e),{arch:false})).concat(ARCH.map(e=>Object.assign(sl(e),{arch:true})));
     try{localStorage.setItem('plat:rxeds',JSON.stringify({at:Date.now(),list:list.map(e=>({id:e.id,sigla:e.sigla,nome:e.nome,banca:e.banca,data:e.data,cor:e.cor,arch:e.arch}))}))}catch(x){}
     return list}
 };
+
+/* ================= mapas de incidência incluídos por você ================= */
+function userMaps(){return KV.get('incU',[])||[]}
+function umTree(m){const D2=new Map();(m.assuntos||[]).forEach(x=>{const c=+x.c||0;if(!c)return;const d=x.d||'Geral',t=x.t||x.s||x.p||'Geral',sb=x.s||t,p=x.p||sb;
+  let dd=D2.get(d);if(!dd)D2.set(d,dd={d,t:[],_t:new Map()});let tt=dd._t.get(t);if(!tt){tt={n:t,c:0,s:[],_s:new Map()};dd._t.set(t,tt);dd.t.push(tt)}tt.c+=c;
+  let ss=tt._s.get(sb);if(!ss){ss={n:sb,c:0,p:[]};tt._s.set(sb,ss);tt.s.push(ss)}ss.c+=c;ss.p.push({n:p,c,a:x.obs?[{n:x.obs,c,pv:''}]:[]})});
+  return [...D2.values()].map(d=>({d:d.d,info:m.nome,t:d.t.map(t=>({n:t.n,c:t.c,s:t.s}))}))}
+function umLaws(m){const L=new Map();(m.artigos||[]).forEach(x=>{const k=x.norma||'Norma';let l=L.get(k);if(!l)L.set(k,l={name:x.norma,ref:x.ref||'',k:null,plat:x.plat||null,arts:{}});const a=String(x.artigo||'').replace(/^art(igo)?\.?\s*/i,'').replace(/[º°]/g,'').trim();if(a)l.arts[a]=(l.arts[a]||0)+(+x.c||1)});return [...L.values()]}
+function incMeus(){
+  const U=userMaps();const mi=Math.min(LS.get('umi',0),Math.max(0,U.length-1));const m=U[mi];
+  let h=`<div class="toolbar">${U.length?`<select id="umi" class="btn">${U.map((x,i)=>`<option value="${i}" ${i===mi?'selected':''}>${esc(x.nome)}${x.banca?' — '+esc(x.banca):''}</option>`).join('')}</select>`:''}<button class="btn pri" id="umGo">＋ Incluir mapa ou edital (com IA ou colando)</button><span class="muted small">Mapas de outras bancas e cargos: entram também no cronograma “Pelo que mais cai” da plataforma.</span></div>`;
+  if(!m)h+='<div class="empty">Nenhum mapa incluído ainda.</div>';
+  else{const T=umTree(m),Ls=umLaws(m);h+=`<div class="muted small" style="margin-bottom:8px">${esc(m.fonte||'')}${m.escala==='peso'?' · números = peso relativo':m.escala==='percentual'?' · números = percentual':' · números = vezes cobrado'}${m.criado?' · incluído em '+fmtD(m.criado.slice(0,10)):''}</div>`;
+    T.forEach(d=>{const max=Math.max(...d.t.map(t=>t.c),1);h+=`<h3 style="margin:12px 0 6px">${esc(d.d)} <span class="muted small">(${d.t.reduce((a,t)=>a+t.c,0)})</span></h3>`+d.t.slice().sort((a,b)=>b.c-a.c).map(t=>`<details class="tr"><summary><span class="cnt2">${t.c}×</span><div class="bar2"><i style="width:${t.c/max*100}%"></i></div><b>${esc(t.n)}</b></summary><div class="in">${t.s.slice().sort((a,b)=>b.c-a.c).map(s=>`<div class="pt"><div class="h"><span>${esc(s.n)}</span><span class="cnt2">${s.c}×</span></div>${s.p.length>1||s.p[0].n!==s.n?s.p.map(p=>`<div class="asp">${esc(p.n)} <b>(${p.c}×)</b></div>`).join(''):''}</div>`).join('')}</div></details>`).join('')});
+    Ls.forEach(L=>{h+=`<h3 style="margin:14px 0 6px">${esc(L.name)} <span class="muted small">${esc(L.ref)}</span></h3>${heatGrid(L.arts,'count')}`})}
+  $('#incbody').innerHTML=h;
+  if($('#umi'))$('#umi').onchange=ev=>{LS.set('umi',+ev.target.value);incMeus()};
+  $('#umGo').onclick=()=>{location.hash='#/cronograma/mapas'};
+}
 
 /* ================= init ================= */
 $('#foot').innerHTML=esc(D.meta.rodape);
@@ -6918,6 +6959,7 @@ KV.init();
   }
   return {
     mount,
+    async api() { ensureHost(); if (!INITP) INITP = init(); await INITP; if (!READY || !API) throw new Error('não encontrei os dados do Radar na pasta (_plataforma/radar_dados.json.gz)'); return API; },
     async incidencia() { ensureHost(); if (!INITP) INITP = init(); await INITP; if (!READY || !API) throw new Error('não encontrei os dados do Radar na pasta (_plataforma/radar_dados.json.gz)'); return API.incidencia(); },
     async editais() { ensureHost(); if (!INITP) INITP = init(); await INITP; if (!READY || !API) throw new Error('não encontrei os dados do Radar na pasta (_plataforma/radar_dados.json.gz)'); return API.editais(); },
     active: () => !!(HOST && HOST.isConnected && READY),
@@ -8343,7 +8385,7 @@ function viewCronograma(v, arg) {
 }
 function plHead(v, tab) {
   v.innerHTML = `<h1>Cronograma</h1><p class="sub">Lei seca, edital, jurisprudência, materiais, videoaulas e listas próprias, cada um com o seu ritmo; as metas de todos aparecem juntas em Hoje e podem ir para o Google Agenda.</p>
-  <div class="tabs">${[['geral', 'Visão geral'], ['semana', 'Semana (todos)'], ['provas', 'Provas'], ['gcal', 'Google Agenda'], ['novo', '＋ Novo cronograma']].map(([k, t]) => `<button data-tab="${k}" class="${tab === k ? 'on' : ''}">${t}</button>`).join('')}</div><div id="cbody"></div>`;
+  <div class="tabs">${[['geral', 'Visão geral'], ['semana', 'Semana (todos)'], ['provas', 'Provas'], ['mapas', 'Mapas e editais'], ['gcal', 'Google Agenda'], ['novo', '＋ Novo cronograma']].map(([k, t]) => `<button data-tab="${k}" class="${tab === k ? 'on' : ''}">${t}</button>`).join('')}</div><div id="cbody"></div>`;
   $$('.tabs button', v).forEach(b => b.onclick = () => location.hash = '#/cronograma/' + b.dataset.tab);
   return $('#cbody', v);
 }
@@ -8359,6 +8401,7 @@ function plHome(v, tab, rest) {
   if (tab === 'semana') return plWeekAll(body);
   if (tab === 'provas') return agProvas(body);
   if (tab === 'gcal') return gcTab(body);
+  if (tab === 'mapas') return mpTab(body);
   return plOverview(body);
 }
 /* ---- visão geral ---- */
@@ -8923,8 +8966,8 @@ function incCollect(src, data) {
     const b = src.ass.banca || 'FGV', min = +src.ass.min || 1, lvl = src.ass.nivel || 'ponto';
     for (const d of (data.inc[b] || [])) { if (!okD(d.d)) continue;
       for (const t of d.t || []) for (const s of t.s || []) {
-        if (lvl === 'subtema') { if (s.c >= min) out.push({ kind: 'tema', disc: discNice(d.d), inc: s.c, t: `${t.n} › ${s.n}`, q: s.n, det: (s.p || []).map(p => p.n), id: 'i:t:' + hashStr(b + '|' + d.d + '|' + t.n + '|' + s.n) }); continue; }
-        for (const p of s.p || []) if (p.c >= min) out.push({ kind: 'tema', disc: discNice(d.d), inc: p.c, t: `${t.n} › ${s.n} › ${p.n}`, q: p.n, det: (p.a || []).map(a => `${a.n} (${a.c}×)${a.pv ? ' — ' + a.pv : ''}`), id: 'i:p:' + hashStr(b + '|' + d.d + '|' + t.n + '|' + s.n + '|' + p.n) });
+        if (lvl === 'subtema') { if (s.c >= min) out.push({ kind: 'tema', disc: discNice(d.d), inc: s.c, t: [t.n, s.n].filter((x, i, a) => x && x !== a[i - 1]).join(' › '), q: s.n, det: (s.p || []).map(p => p.n), id: 'i:t:' + hashStr(b + '|' + d.d + '|' + t.n + '|' + s.n) }); continue; }
+        for (const p of s.p || []) if (p.c >= min) out.push({ kind: 'tema', disc: discNice(d.d), inc: p.c, t: [t.n, s.n, p.n].filter((x, i, a) => x && x !== a[i - 1]).join(' › '), q: p.n, det: (p.a || []).map(a => `${a.n} (${a.c}×)${a.pv ? ' — ' + a.pv : ''}`), id: 'i:p:' + hashStr(b + '|' + d.d + '|' + t.n + '|' + s.n + '|' + p.n) });
       } }
   }
   if (src.art && src.art.on) {
@@ -8973,15 +9016,16 @@ async function pfInc(box, c) {
   box.innerHTML = '<p class="muted">Lendo os mapas de incidência do Radar…</p>';
   let data; try { if (!LAWS.flat) await loadLaws().catch(() => { }); data = await incData(); } catch (e) { box.innerHTML = `<div class="banner warn">Não consegui ler os mapas do Radar: ${esc(e.message)}</div>`; api.collect = () => { }; api.groups = () => []; return api; }
   const allDiscs = [...new Set([...Object.values(data.inc).flat().map(d => discNice(d.d)), ...data.leiseca.map(L => discNice(L.disc)), ...data.prec.map(P => discNice(P.disc))])].sort((a, b) => a.localeCompare(b));
-  const bsel = (id, v) => `<select id="${id}">${Object.entries(INC_BANCA).map(([k, t]) => `<option value="${k}" ${v === k ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
+  const BL = data.bancas || Object.entries(INC_BANCA);
+  const bsel = (id, v, list) => `<select id="${id}">${(list || BL).map(([k, t]) => `<option value="${k}" ${v === k ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
   const draw = () => {
     const list = incCollect(s, data); const by = { tema: 0, art: 0, prec: 0 }; list.forEach(u => by[u.kind]++);
     const tiers = {}; list.forEach(u => { const t = incTier(u.inc); tiers[t] = (tiers[t] || 0) + 1; });
-    box.innerHTML = `<p class="small muted" style="text-align:justify">Marque as fontes. Todas vêm do Radar de editais (aba Mais cobrados). O cronograma começa pelo que mais cai; os itens com a mesma incidência seguem por disciplina.</p>
+    box.innerHTML = `<p class="small muted" style="text-align:justify">Marque as fontes. Todas vêm do Radar de editais (aba Mais cobrados), inclusive os mapas de outras bancas que você incluir. O cronograma começa pelo que mais cai; os itens com a mesma incidência seguem por disciplina. <a href="#/cronograma/mapas">＋ Incluir mapa de outra banca (com IA)</a></p>
     <div class="incsrc ${s.ass.on ? 'on' : ''}"><label class="ckl"><input type="checkbox" id="iA" ${s.ass.on ? 'checked' : ''}> <b>Assuntos mais cobrados</b></label><div class="row small">${bsel('iAb', s.ass.banca)}<label>nível <select id="iAn"><option value="ponto" ${s.ass.nivel === 'ponto' ? 'selected' : ''}>ponto (mais detalhado)</option><option value="subtema" ${s.ass.nivel === 'subtema' ? 'selected' : ''}>subtema</option></select></label><label>cobrado ao menos <input type="number" id="iAm" value="${s.ass.min}" min="1" style="width:58px">×</label></div></div>
     <div class="incsrc ${s.art.on ? 'on' : ''}"><label class="ckl"><input type="checkbox" id="iR" ${s.art.on ? 'checked' : ''}> <b>Artigos de lei mais cobrados</b> <span class="small muted">(${Object.values(data.mapleg).reduce((a, l) => Math.max(a, l.length), 0)} diplomas mapeados)</span></label><div class="row small">${bsel('iRb', s.art.banca)}<label>cobrado ao menos <input type="number" id="iRm" value="${s.art.min}" min="1" style="width:58px">×</label></div></div>
     <div class="incsrc ${s.cor.on ? 'on' : ''}"><label class="ckl"><input type="checkbox" id="iC" ${s.cor.on ? 'checked' : ''}> <b>Lei seca da magistratura estadual, pelas cores</b> <span class="small muted">(${data.leiseca.length} normas)</span></label><div class="row small">${[['V', 'vermelho — maior prioridade'], ['L', 'laranja — intermediária'], ['A', 'amarelo — menor entre os destacados']].map(([k, t]) => `<label><input type="checkbox" data-cor="${k}" ${s.cor.cores.includes(k) ? 'checked' : ''}> ${t}</label>`).join('')}</div></div>
-    <div class="incsrc ${s.prec.on ? 'on' : ''}"><label class="ckl"><input type="checkbox" id="iP" ${s.prec.on ? 'checked' : ''}> <b>Precedentes dos temas mais cobrados</b></label><div class="row small">${bsel('iPb', s.prec.banca)}<label>tema cobrado ao menos <input type="number" id="iPm" value="${s.prec.min}" min="1" style="width:58px">×</label><label><input type="checkbox" id="iPv" ${s.prec.vinc !== false ? 'checked' : ''}> só súmulas, súmulas vinculantes, repercussão geral, repetitivos e IAC</label></div></div>
+    <div class="incsrc ${s.prec.on ? 'on' : ''}"><label class="ckl"><input type="checkbox" id="iP" ${s.prec.on ? 'checked' : ''}> <b>Precedentes dos temas mais cobrados</b></label><div class="row small">${bsel('iPb', s.prec.banca, Object.entries(INC_BANCA))}<label>tema cobrado ao menos <input type="number" id="iPm" value="${s.prec.min}" min="1" style="width:58px">×</label><label><input type="checkbox" id="iPv" ${s.prec.vinc !== false ? 'checked' : ''}> só súmulas, súmulas vinculantes, repercussão geral, repetitivos e IAC</label></div></div>
     <div class="jf"><div class="small muted">Disciplinas (sem nenhuma marcada, entram todas)</div><div class="chipsel">${allDiscs.map(d => `<button type="button" data-di="${esc(d)}" class="${s.discs.includes(d) ? 'on' : ''}">${esc(d)}</button>`).join('')}</div></div>
     <div class="row" style="margin-top:8px"><label>Organizar <select id="iO"><option value="faixa" ${s.org !== 'disc' ? 'selected' : ''}>por faixa de incidência (o que mais cai primeiro, de todas as disciplinas)</option><option value="disc" ${s.org === 'disc' ? 'selected' : ''}>por disciplina (o que mais cai primeiro em cada uma)</option></select></label></div>
     <div class="row small" style="margin-top:8px"><label>Tempo por ${s.ass.nivel === 'subtema' ? 'subtema (o dobro do ponto)' : 'ponto'} <input type="number" id="iT" value="${c.cfg.tmin || 30}" min="5" step="5" style="width:64px"> min</label><label>por precedente <input type="number" id="iTp" value="${c.cfg.pmin || 3}" min="1" style="width:56px"> min</label><span class="muted">artigos: pelo tamanho do texto na LEGIS (ritmo em “Quando estudar”)</span></div>
@@ -9306,6 +9350,174 @@ function gcMini(el) {
   const g = D.agenda && D.agenda.gcal; if (!el || !g || !g.on) { if (el) el.innerHTML = ''; return; }
   el.innerHTML = `<div class="card gcmini"><div class="row"><span>📆</span><span class="small" style="flex:1">Google Agenda: ${g.pending ? 'há mudanças para enviar' : g.last ? 'sincronizado ' + fmtDT(g.last) : 'ainda não sincronizado'}${g.lastErr ? ' · <span style="color:var(--danger)">' + esc(g.lastErr.slice(0, 120)) + '</span>' : ''}</span><button class="btn sm" id="gcm">⟳ Sincronizar</button></div></div>`;
   $('#gcm', el).onclick = async () => { const b = $('#gcm', el); b.disabled = true; b.textContent = 'Sincronizando…'; try { await gcSync({ interactive: true }); toast('Google Agenda atualizado'); } catch (e) { toast(e.message, 6000); } gcMini(el); };
+}
+
+/* ===================== Mapas de incidência e editais de outras bancas (com a ajuda da IA) =====================
+   Os mapas e editais ficam no Radar (arquivo _plataforma/radar_usuario.json), aparecem na aba “Mais cobrados”
+   → “Meus mapas” e entram no cronograma “Pelo que mais cai”. A IA (Gemini) lê os arquivos anexados — PDF, imagem,
+   texto, CSV, Word — e devolve o conteúdo num texto simples que você confere e corrige antes de salvar. */
+const MP_HELP_MAP = `# Direito Civil
+Responsabilidade civil | Dano moral | Quantificação | 12
+Contratos | Vícios redibitórios | 5
+Prescrição | 3
+## Artigos
+Código Civil (Lei 10.406/2002) | art. 186 | 7
+CF/88 | art. 5º | 15`;
+const MP_HELP_ED = `# Direito Civil
+1. Lei de Introdução às Normas do Direito Brasileiro.
+2. Pessoas naturais e jurídicas.
+> Lei nº 10.406/2002 (Código Civil) | 1, 2
+# Direito Penal
+1. Aplicação da lei penal.`;
+/* ---- texto ⇄ estrutura ---- */
+function mpMapToText(m) {
+  let s = ''; let d = null;
+  for (const x of m.assuntos || []) { if (x.d !== d) { d = x.d; s += (s ? '\n' : '') + '# ' + d + '\n'; } s += [x.t, x.s, x.p].filter(Boolean).join(' | ') + ' | ' + x.c + (x.obs ? ' | obs: ' + x.obs : '') + '\n'; }
+  if ((m.artigos || []).length) { s += '\n## Artigos\n'; for (const a of m.artigos) s += `${a.norma} | art. ${a.artigo} | ${a.c}\n`; }
+  return s.trim();
+}
+function mpParseMap(text) {
+  const out = { assuntos: [], artigos: [] }; let d = 'Geral', arts = false;
+  for (let line of String(text || '').split(/\r?\n/)) {
+    line = line.trim(); if (!line) continue;
+    if (/^##\s*artigos/i.test(line)) { arts = true; continue; }
+    if (/^#\s*/.test(line)) { d = line.replace(/^#+\s*/, '').trim() || d; arts = false; continue; }
+    const f = line.split('|').map(x => x.trim()); let obs = ''; const oi = f.findIndex(x => /^obs:/i.test(x)); if (oi >= 0) { obs = f[oi].replace(/^obs:\s*/i, ''); f.splice(oi, 1); }
+    const last = f[f.length - 1]; const c = parseFloat(String(last).replace(',', '.').replace(/[×x%]\s*$/i, ''));
+    if (f.length < 2 || isNaN(c)) continue; const parts = f.slice(0, -1).filter(Boolean);
+    if (arts) { if (parts.length < 2) continue; const a = parts[1].replace(/^art(igo)?s?\.?\s*/i, '').trim(); out.artigos.push({ norma: parts[0], artigo: a, c }); }
+    else out.assuntos.push({ d, t: parts[0], s: parts[1] || '', p: parts.slice(2).join(' · ') || '', c, obs });
+  }
+  return out;
+}
+function mpEdToText(o) {
+  let s = '';
+  for (const d of o.disciplinas || []) { s += (s ? '\n' : '') + '# ' + d.nome + '\n'; for (const p of d.pontos || []) s += `${p.n}. ${p.t}\n`; for (const n of d.normas || []) s += `> ${n.nome}${n.tipo || n.numero ? ` (${[n.tipo, n.numero ? 'nº ' + n.numero + (n.ano ? '/' + n.ano : '') : ''].filter(Boolean).join(' ')})` : ''}${n.pontos ? ' | ' + n.pontos : ''}\n`; }
+  return s.trim();
+}
+function mpParseEd(text) {
+  const out = []; let d = null;
+  for (let line of String(text || '').split(/\r?\n/)) {
+    line = line.trim(); if (!line) continue;
+    if (/^#\s*/.test(line)) { d = { nome: line.replace(/^#+\s*/, '').trim(), pontos: [], normas: [] }; out.push(d); continue; }
+    if (!d) { d = { nome: 'Geral', pontos: [], normas: [] }; out.push(d); }
+    if (/^>/.test(line)) { const [nm, pts] = line.replace(/^>\s*/, '').split('|').map(x => x.trim()); const m = nm.match(/\b(Lei Complementar|Lei|Decreto-Lei|Decreto|Resolução|Emenda Constitucional|LC|EC|MP|DL)?\s*(?:n[º°o.]*\s*)?(\d{1,3}(?:\.\d{3})+|\d{1,6})\s*\/\s*(\d{2,4})/i); d.normas.push({ nome: nm.replace(/\s*\((?:[^()]*\d[^()]*)\)\s*$/, '').trim() || nm, tipo: m && m[1] ? m[1] : '', numero: m ? m[2].replace(/\./g, '') : '', ano: m ? m[3] : '', pontos: pts || '' }); continue; }
+    const m = line.match(/^(\d{1,2}(?:\.\d{1,2})*)\s*[.)–-]?\s+(.+)$/);
+    if (m) d.pontos.push({ n: m[1], t: m[2] }); else if (d.pontos.length) d.pontos[d.pontos.length - 1].t += ' ' + line; else d.pontos.push({ n: String(d.pontos.length + 1), t: line });
+  }
+  return out;
+}
+/* ---- arquivos → partes para o Gemini ---- */
+async function mpFileParts(files) {
+  const parts = []; let bytes = 0;
+  for (const f of files) {
+    const n = f.name.toLowerCase();
+    if (/\.(txt|csv|md|tsv|json)$/.test(n)) { parts.push({ text: `--- Arquivo ${f.name} ---\n` + (await f.text()).slice(0, 400000) }); continue; }
+    if (/\.html?$/.test(n)) { const d = new DOMParser().parseFromString(await f.text(), 'text/html'); parts.push({ text: `--- Arquivo ${f.name} ---\n` + d.body.innerText.slice(0, 400000) }); continue; }
+    if (/\.docx$/.test(n)) { const r = await mammoth.extractRawText({ arrayBuffer: await f.arrayBuffer() }); parts.push({ text: `--- Arquivo ${f.name} ---\n` + r.value.slice(0, 400000) }); continue; }
+    const mime = /\.pdf$/.test(n) ? 'application/pdf' : /\.png$/.test(n) ? 'image/png' : /\.jpe?g$/.test(n) ? 'image/jpeg' : /\.webp$/.test(n) ? 'image/webp' : /\.(heic|heif)$/.test(n) ? 'image/heic' : f.type;
+    if (!/^(application\/pdf|image\/)/.test(mime || '')) throw new Error(`Não sei ler “${f.name}”. Use PDF, imagem, Word (.docx), texto ou CSV (planilhas: salve como CSV).`);
+    bytes += f.size; if (bytes > 18e6) throw new Error('Os arquivos passam de 18 MB juntos. Envie menos páginas por vez (por exemplo, uma disciplina de cada vez) e use “acrescentar”.');
+    const b64 = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = () => rej(r.error); r.readAsDataURL(f); });
+    parts.push({ inline_data: { mime_type: mime, data: b64 } });
+  }
+  return parts;
+}
+function mpJson(t) { t = String(t || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, ''); try { return JSON.parse(t); } catch { const i = t.indexOf('{'), j = t.lastIndexOf('}'); if (i >= 0 && j > i) try { return JSON.parse(t.slice(i, j + 1)); } catch { } } throw new Error('A resposta da IA veio incompleta (o conteúdo pode ser grande demais de uma vez). Envie por partes — uma disciplina ou algumas páginas por vez — e use “acrescentar”.'); }
+const MP_SYS_MAP = `Você extrai MAPAS DE INCIDÊNCIA de questões de concursos públicos (quantas vezes cada assunto ou artigo foi cobrado) a partir de arquivos e textos fornecidos.
+Regras: use somente o que está nos arquivos; não invente assuntos, números nem artigos; mantenha os nomes das disciplinas e assuntos como aparecem; se a incidência vier em número de questões, use "escala":"vezes"; se vier em percentual, "escala":"percentual" e o número do percentual em "vezes"; se vier por cores, estrelas, níveis ou prioridade, "escala":"peso" e converta para 1 a 10 (10 = maior), explicando a conversão em "fonte".
+Responda SOMENTE com JSON válido, sem markdown: {"nome":"","banca":"","cargo":"","fonte":"","escala":"vezes","assuntos":[{"disciplina":"","tema":"","subtema":"","ponto":"","vezes":0,"obs":""}],"artigos":[{"norma":"nome da norma com número e ano, ex.: Código Civil (Lei 10.406/2002)","artigo":"5º","vezes":0}]}
+"tema" é obrigatório; "subtema" e "ponto" só quando o mapa tiver esses níveis. Inclua todos os itens do material.`;
+const MP_SYS_ED = `Você extrai o CONTEÚDO PROGRAMÁTICO de editais de concursos públicos a partir de arquivos e textos fornecidos.
+Regras: copie o texto de cada ponto fielmente, sem resumir; mantenha a numeração do edital ("1", "1.2"); um item por ponto numerado; não invente disciplinas, pontos, datas nem normas. Em "normas", liste só as normas citadas expressamente no conteúdo de cada disciplina, com os números dos pontos em que aparecem. "data_prova" só se o edital ou o texto trouxer a data da prova objetiva (formato AAAA-MM-DD); senão, vazio.
+Responda SOMENTE com JSON válido, sem markdown: {"sigla":"","nome":"","banca":"","cargo":"","data_prova":"","disciplinas":[{"nome":"","pontos":[{"n":"1","t":""}],"normas":[{"nome":"","tipo":"Lei","numero":"","ano":"","pontos":"1, 3"}]}]}`;
+/* ---- tela: Cronograma → Mapas e editais ---- */
+async function mpTab(body) {
+  body.innerHTML = '<p class="muted">Lendo o Radar de editais…</p>';
+  let api, inc, eds; try { api = await RX.api(); inc = api.incidencia(); eds = api.editais(); } catch (e) { body.innerHTML = `<div class="banner warn">Não consegui abrir o Radar: ${esc(e.message)}</div>`; return; }
+  const U = inc.userMaps; const cnt = (b) => { let p = 0; for (const d of inc.inc[b] || []) for (const t of d.t) for (const s of t.s) p += s.p.length; const a = (inc.mapleg[b] || []).reduce((x, L) => x + Object.keys(L.arts).length, 0); return { p, a, d: (inc.inc[b] || []).length }; };
+  const edName = id => { const e = eds.find(x => x.id === id); return e ? e.sigla : ''; };
+  body.innerHTML = `<div class="grid" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start">
+   <div class="card"><div class="row"><h3 style="margin:0;flex:1">🎯 Mapas de incidência</h3><button class="btn sm pri" id="mpNewM">＋ Incluir mapa</button></div>
+    <p class="small muted" style="text-align:justify">Mapas de outras bancas, cargos ou cursos: anexe o material e a IA monta o mapa, ou cole no formato de texto. Eles aparecem no Radar (Mais cobrados → Meus mapas) e no cronograma “Pelo que mais cai”.</p>
+    ${U.map(m => { const c = cnt(m.id); return `<div class="mprow" data-um="${m.id}"><div style="flex:1;min-width:0"><b>${esc(m.nome)}</b>${m.banca ? ` <span class="tag">${esc(m.banca)}</span>` : ''}${m.eid ? ` <span class="tag">edital ${esc(edName(m.eid))}</span>` : ''}<div class="small muted">${c.d} disciplinas · ${c.p} assuntos · ${c.a} artigos${m.escala && m.escala !== 'vezes' ? ' · escala: ' + m.escala : ''}</div></div><button class="btn sm pri" data-mpc>🎯 Cronograma</button><button class="btn sm" data-mpe>Editar</button><button class="btn sm" data-mpx>✕</button></div>`; }).join('') || '<p class="muted small">Nenhum mapa incluído ainda.</p>'}
+    <h4 style="margin:14px 0 4px">Mapas do Radar</h4>${[['FGV', 'FGV'], ['FCC', 'FCC'], ['JUIZ', 'Cargo de juiz (todas as bancas)']].map(([k, t]) => { const c = cnt(k); return `<div class="mprow"><span style="flex:1">${t} <span class="small muted">${c.d} disciplinas · ${c.p} assuntos · ${c.a} artigos</span></span></div>`; }).join('')}</div>
+   <div class="card"><div class="row"><h3 style="margin:0;flex:1">📋 Editais</h3><button class="btn sm pri" id="mpNewE">＋ Incluir edital</button></div>
+    <p class="small muted" style="text-align:justify">Anexe o edital (PDF) e a IA separa disciplinas, pontos e normas citadas, com a data da prova; ou cole o conteúdo programático. O edital entra no Radar, na contagem regressiva e nas sugestões de cronograma.</p>
+    ${eds.map(e => `<div class="mprow ${e.arch ? 'muted' : ''}" data-ue="${e.id}"><div style="flex:1;min-width:0"><b>${esc(e.sigla)}</b> <span class="small muted">${esc(e.nome || '')}</span><div class="small muted">${esc(e.banca || 'banca não informada')}${e.data ? ' · prova ' + fmtD(e.data) : ''} · ${e.disc.length} disciplinas · ${e.disc.reduce((a, d) => a + d.pts.length, 0)} pontos${e.arch ? ' · arquivado' : ''}</div></div><button class="btn sm pri" data-mec>📋 Cronograma</button><a class="btn sm" href="#/radar">📡</a></div>`).join('')}</div></div>`;
+  $('#mpNewM', body).onclick = () => mpDialog('map').then(r => r && mpTab(body));
+  $('#mpNewE', body).onclick = () => mpDialog('edital').then(r => r && mpTab(body));
+  body.addEventListener('click', async e => {
+    const r = e.target.closest('[data-um]'); const re = e.target.closest('[data-ue]');
+    if (r) { const m = U.find(x => x.id === r.dataset.um);
+      if (e.target.closest('[data-mpx]')) { if (!await confirmBox(`Excluir o mapa <b>${esc(m.nome)}</b>?`, 'Excluir', true)) return; api.delUserMap(m.id); INC_DATA = null; mpTab(body); }
+      if (e.target.closest('[data-mpe]')) { if (await mpDialog('map', m)) mpTab(body); }
+      if (e.target.closest('[data-mpc]')) { PL_PRESET = { type: 'inc', apply: c => { c.name = 'O que mais cai — ' + m.nome; c.src.ass = { on: !!(m.assuntos || []).length, banca: m.id, nivel: 'ponto', min: 1 }; c.src.art = { on: !!(m.artigos || []).length, banca: m.id, min: 1 }; const ed = eds.find(x => x.id === m.eid); if (ed && ed.data && ed.data > today()) { c.cfg.end = ed.data; c.cfg.dist = 'prazo'; } } }; location.hash = '#/cronograma/novo/inc'; }
+    }
+    if (re && e.target.closest('[data-mec]')) { const ed = eds.find(x => x.id === re.dataset.ue); PL_PRESET = { type: 'edital', apply: c => { c.name = 'Edital ' + ed.sigla; c.src.from = 'radar'; c.src.eid = ed.id; c.src.withLaws = true; if (ed.data && ed.data > today()) { c.cfg.end = ed.data; c.cfg.dist = 'prazo'; } } }; location.hash = '#/cronograma/novo/edital'; }
+  });
+}
+/* ---- diálogo: incluir/editar mapa ou edital, com IA ou colando ---- */
+async function mpDialog(kind, m) {
+  const isMap = kind === 'map'; let api; try { api = await RX.api(); } catch (e) { toast(e.message); return false; }
+  const eds = api.editais().filter(e => !e.arch); let files = []; let saved = false;
+  await modal(`<h3 style="margin-top:0">${isMap ? (m ? 'Editar mapa de incidência' : 'Incluir mapa de incidência') : 'Incluir edital'}</h3>
+    <div class="grid g2" style="gap:8px">${isMap ? `<label>Nome do mapa<input type="text" id="mpN" style="width:100%" value="${esc(m?.nome || '')}" placeholder="Ex.: CEBRASPE — Magistratura estadual 2022–2026"></label><label>Banca / cargo<input type="text" id="mpB" style="width:100%" value="${esc(m?.banca || '')}" placeholder="Ex.: CEBRASPE"></label>
+      <label>Edital ligado (opcional)<select id="mpE" style="width:100%"><option value="">—</option>${eds.map(e => `<option value="${e.id}" ${m?.eid === e.id ? 'selected' : ''}>${esc(e.sigla)}${e.banca ? ' — ' + esc(e.banca) : ''}</option>`).join('')}</select></label><label>A incidência está em<select id="mpS" style="width:100%">${[['vezes', 'número de vezes / questões'], ['percentual', 'percentual'], ['peso', 'peso ou prioridade (1 a 10)']].map(([k, t]) => `<option value="${k}" ${(m?.escala || 'vezes') === k ? 'selected' : ''}>${t}</option>`).join('')}</select></label>`
+      : `<label>Sigla<input type="text" id="mpN" style="width:100%" placeholder="Ex.: TJMG"></label><label>Banca<input type="text" id="mpB" style="width:100%" placeholder="Ex.: FGV"></label><label>Nome completo<input type="text" id="mpF" style="width:100%" placeholder="Ex.: TJMG — Juiz de Direito Substituto"></label><label>Data da prova objetiva<input type="date" id="mpD"></label>`}</div>
+    <div class="mpdrop" id="mpDrop"><b>Anexe o ${isMap ? 'material com a incidência' : 'edital'}</b> (PDF, imagem, Word, texto ou CSV) — arraste aqui ou <label class="linklike">escolha os arquivos<input type="file" id="mpFiles" multiple hidden accept=".pdf,.png,.jpg,.jpeg,.webp,.heic,.txt,.csv,.tsv,.md,.html,.htm,.docx,.json"></label><div id="mpFl" class="small muted"></div></div>
+    <label class="f">Instrução extra para a IA (opcional)</label><input type="text" id="mpI" style="width:100%" placeholder="${isMap ? 'Ex.: considere só as provas de 2023 em diante; ignore a parte de português' : 'Ex.: só o conteúdo de Direito; ignore os anexos de títulos'}">
+    <div class="row" style="margin-top:10px"><button class="btn pri" id="mpAI">✨ Montar com a IA (Gemini)</button><span class="small muted" id="mpMsg"></span></div>
+    <label class="f" style="margin-top:12px">Conteúdo — confira e corrija antes de salvar (pode também colar direto aqui, sem IA)</label>
+    <textarea id="mpT" style="width:100%;min-height:240px;font-family:inherit;text-align:left" placeholder="${esc(isMap ? MP_HELP_MAP : MP_HELP_ED)}">${esc(isMap && m ? mpMapToText(m) : '')}</textarea>
+    <details class="small"><summary>Formato do texto</summary><pre class="mphelp">${esc(isMap ? MP_HELP_MAP : MP_HELP_ED)}</pre><p class="muted" style="text-align:justify">${isMap ? '“# ” abre uma disciplina; cada linha é tema | subtema | ponto | número (subtema e ponto são opcionais). Depois de “## Artigos”: norma | artigo | número.' : '“# ” abre uma disciplina; cada ponto começa com o número; “> ” indica uma norma citada, com os pontos em que aparece depois da barra.'}</p></details>
+    <div class="banner" id="mpSum" style="margin-top:8px">—</div>
+    <div class="acts"><button class="btn" data-close="null">Cancelar</button><button class="btn pri" id="mpSave">Salvar</button></div>`, {
+    wide: true, onOpen(box, close) {
+      const T = $('#mpT', box), sum = $('#mpSum', box), msg = $('#mpMsg', box);
+      const upd = () => { if (isMap) { const x = mpParseMap(T.value); const ds = new Set(x.assuntos.map(a => a.d)); sum.innerHTML = `${ds.size} disciplinas · ${x.assuntos.length} assuntos · ${x.artigos.length} artigos`; } else { const x = mpParseEd(T.value); sum.innerHTML = `${x.length} disciplinas · ${x.reduce((a, d) => a + d.pontos.length, 0)} pontos · ${x.reduce((a, d) => a + d.normas.length, 0)} normas citadas`; } };
+      T.oninput = debounce(upd, 400); upd();
+      const showFiles = () => { $('#mpFl', box).textContent = files.length ? files.map(f => f.name + ' (' + fmtBytes(f.size) + ')').join(' · ') : ''; };
+      $('#mpFiles', box).onchange = e => { files = files.concat([...e.target.files]); showFiles(); };
+      const dz = $('#mpDrop', box); dz.ondragover = e => { e.preventDefault(); dz.classList.add('on'); }; dz.ondragleave = () => dz.classList.remove('on'); dz.ondrop = e => { e.preventDefault(); dz.classList.remove('on'); files = files.concat([...e.dataTransfer.files]); showFiles(); };
+      $('#mpAI', box).onclick = async () => {
+        const b = $('#mpAI', box); const extra = $('#mpI', box).value.trim(); const pasted = !files.length && T.value.trim() && !/^#/.test(T.value.trim()) ? T.value.trim() : '';
+        if (!files.length && !pasted) { msg.textContent = 'Anexe um arquivo (ou cole o texto bruto no campo abaixo) antes.'; return; }
+        b.disabled = true; msg.textContent = 'Lendo os arquivos…';
+        try {
+          const parts = await mpFileParts(files); if (pasted) parts.push({ text: '--- Texto colado ---\n' + pasted });
+          parts.push({ text: (isMap ? 'Extraia o mapa de incidência deste material.' : 'Extraia o conteúdo programático deste edital.') + (extra ? ' Instrução do usuário: ' + extra : '') });
+          msg.textContent = 'A IA está lendo (pode levar alguns minutos em arquivos grandes)…';
+          const r = await gemCall({ contents: [{ role: 'user', parts }], json: true, sys: isMap ? MP_SYS_MAP : MP_SYS_ED, temp: 0.1 });
+          const o = mpJson(r.text); let txt;
+          if (isMap) { const mm = { assuntos: (o.assuntos || []).map(a => ({ d: a.disciplina || 'Geral', t: a.tema || a.subtema || a.ponto, s: a.subtema || '', p: a.ponto || '', c: +a.vezes || 0, obs: a.obs || '' })).filter(a => a.t && a.c), artigos: (o.artigos || []).map(a => ({ norma: a.norma, artigo: String(a.artigo || '').replace(/^art(igo)?\.?\s*/i, ''), c: +a.vezes || 0 })).filter(a => a.norma && a.artigo && a.c) };
+            txt = mpMapToText(mm); if (!$('#mpN', box).value && o.nome) $('#mpN', box).value = o.nome; if (!$('#mpB', box).value && (o.banca || o.cargo)) $('#mpB', box).value = [o.banca, o.cargo].filter(Boolean).join(' — '); if (o.escala) $('#mpS', box).value = o.escala; box._fonte = o.fonte || ''; }
+          else { txt = mpEdToText(o); if (!$('#mpN', box).value && o.sigla) $('#mpN', box).value = o.sigla; if (!$('#mpB', box).value && o.banca) $('#mpB', box).value = o.banca; if (!$('#mpF', box).value && (o.nome || o.cargo)) $('#mpF', box).value = o.nome || o.cargo; if (!$('#mpD', box).value && /^\d{4}-\d{2}-\d{2}$/.test(o.data_prova || '')) $('#mpD', box).value = o.data_prova; }
+          if (!txt) throw new Error('A IA não encontrou ' + (isMap ? 'incidências' : 'conteúdo programático') + ' nos arquivos.');
+          const cur = T.value.trim(); T.value = cur && /^#/.test(cur) && await confirmBox('Já há conteúdo no campo. Acrescentar o que a IA leu ao que está lá? (Cancelar substitui.)', 'Acrescentar') ? cur + '\n' + txt : txt;
+          upd(); msg.textContent = 'Pronto. Confira o conteúdo antes de salvar' + (r.model ? ' (' + r.model + ')' : '') + '.'; files = []; showFiles();
+        } catch (er) { msg.textContent = 'Erro: ' + er.message; }
+        b.disabled = false;
+      };
+      $('#mpSave', box).onclick = async () => {
+        try {
+          if (isMap) {
+            const x = mpParseMap(T.value); if (!x.assuntos.length && !x.artigos.length) { toast('Nada para salvar: confira o formato'); return; }
+            if (!LAWS.flat) await loadLaws().catch(() => { });
+            for (const a of x.artigos) a.plat = lawGuessKey(a.norma);
+            const o = { id: m?.id || 'um' + uid(), nome: $('#mpN', box).value.trim() || 'Mapa sem nome', banca: $('#mpB', box).value.trim(), eid: $('#mpE', box).value, escala: $('#mpS', box).value, fonte: box._fonte || m?.fonte || '', criado: m?.criado || new Date().toISOString(), assuntos: x.assuntos, artigos: x.artigos };
+            api.saveUserMap(o); INC_DATA = null; toast(`Mapa salvo: ${x.assuntos.length} assuntos e ${x.artigos.length} artigos${x.artigos.length ? ` (${x.artigos.filter(a => a.plat).length} na LEGIS)` : ''}`);
+          } else {
+            const ds = mpParseEd(T.value).filter(d => d.pontos.length); if (!ds.length) { toast('Nada para salvar: confira o formato'); return; }
+            const id = api.addEdital({ sigla: $('#mpN', box).value.trim() || 'Edital', banca: $('#mpB', box).value.trim(), nome: $('#mpF', box).value.trim(), data: $('#mpD', box).value, disciplinas: ds });
+            toast(`Edital incluído no Radar: ${ds.length} disciplinas, ${ds.reduce((a, d) => a + d.pontos.length, 0)} pontos`); box._id = id;
+          }
+          saved = true; close('ok');
+        } catch (er) { console.error(er); toast('Erro: ' + er.message); }
+      };
+    }
+  });
+  return saved;
 }
 
 </script>

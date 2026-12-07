@@ -642,6 +642,9 @@ input.sw:checked{background:var(--acc)}input.sw:checked::after{left:21px}
 .chkgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:2px 12px}
 .cfgfoot{display:flex;flex-direction:column;gap:8px}
 @media (max-width:520px){.hwtop{flex-wrap:wrap}}
+
+@media (max-width:900px){#view .grid[style*="grid-template-columns"]:not(.week){grid-template-columns:1fr !important}}
+.pimv{display:flex;align-items:center;gap:6px;margin-left:8px}
 </style></head>
 <body><div style="padding:40px;font-family:sans-serif">Carregando a plataforma…</div>
 <script>/**
@@ -802,19 +805,22 @@ const DEFAULTS = {
 };
 const saveTimers = {};
 let dirtyBackup = false;
+// cronogramas grandes (dezenas de milhares de artigos) são gravados compactados: menos espaço e backups menores na pasta
+function secOut(s) { return s === 'crono' && typeof cronoPack === 'function' ? cronoPack(D.crono) : D[s]; }
+function secIn(s, v) { return s === 'crono' && v && typeof cronoUnpack === 'function' ? cronoUnpack(v) : v; }
 async function loadData() {
-  for (const s of SECTIONS) { const v = await DB.get('kv', 'sec:' + s); D[s] = v ?? DEFAULTS[s](); }
+  for (const s of SECTIONS) { const v = await DB.get('kv', 'sec:' + s); D[s] = secIn(s, v) ?? DEFAULTS[s](); }
   const def = DEFAULTS.settings(); for (const k in def) if (D.settings[k] === undefined) D.settings[k] = def[k];
   for (const k in def.tts) if (D.settings.tts[k] === undefined) D.settings.tts[k] = def.tts[k];
 }
 function save(sec) {
   clearTimeout(saveTimers[sec]);
-  saveTimers[sec] = setTimeout(() => { saveTimers[sec] = null; DB.put('kv', 'sec:' + sec, D[sec]).then(() => typeof splitPost === 'function' && splitPost({ t: 'sec', sec, data: D[sec] })).catch(e => console.error(e)); }, 400);
+  saveTimers[sec] = setTimeout(() => { saveTimers[sec] = null; DB.put('kv', 'sec:' + sec, secOut(sec)).then(() => typeof splitPost === 'function' && splitPost({ t: 'sec', sec, data: D[sec] })).catch(e => console.error(e)); }, 400);
   if (sec !== 'catalog' && sec !== 'meta') { dirtyBackup = true; scheduleBackup(); }
   if ((sec === 'crono' || sec === 'agenda') && typeof gcSchedule === 'function' && !PANE) gcSchedule();
 }
-async function flushSaves() { for (const s of SECTIONS) { if (saveTimers[s]) { clearTimeout(saveTimers[s]); await DB.put('kv', 'sec:' + s, D[s]); } } }
-window.addEventListener('beforeunload', () => { for (const s of SECTIONS) if (saveTimers[s]) { DB.put('kv', 'sec:' + s, D[s]); } });
+async function flushSaves() { for (const s of SECTIONS) { if (saveTimers[s]) { clearTimeout(saveTimers[s]); saveTimers[s] = null; await DB.put('kv', 'sec:' + s, secOut(s)); } } }
+window.addEventListener('beforeunload', () => { for (const s of SECTIONS) if (saveTimers[s]) { DB.put('kv', 'sec:' + s, secOut(s)); } });
 
 /* Anotações por documento */
 const annCache = new Map();
@@ -1095,7 +1101,7 @@ function toastSticky(msg) { const t = el(`<div class="toast">${esc(msg)}</div>`)
 const scheduleBackup = debounce(() => doBackup().catch(e => console.warn('backup', e)), 8000);
 async function exportAll(includeDocs = true) {
   const out = { app: 'plataforma-estudos-pessoal', version: 1, savedAt: Date.now(), sections: {}, ann: {}, docs: {} };
-  for (const s of SECTIONS) out.sections[s] = D[s];
+  for (const s of SECTIONS) out.sections[s] = secOut(s);
   for (const [k, v] of await DB.entries('kv', 'ann:')) out.ann[k.slice(4)] = v;
   out.leisIndice = await DB.get('cache', 'leis_indice') || null;
   if (includeDocs) for (const [k, v] of await DB.entries('docs')) if (!String(k).startsWith('ver:')) out.docs[k] = v;
@@ -1104,7 +1110,7 @@ async function exportAll(includeDocs = true) {
 async function importAll(obj) {
   if (!obj || obj.app !== 'plataforma-estudos-pessoal') throw new Error('Arquivo de backup inválido');
   const before = { cards: Object.keys(obj.sections.cards || {}).length, questions: Object.keys(obj.sections.questions || {}).length, progress: Object.keys(obj.sections.progress || {}).length, notes: Object.keys(obj.sections.notes || {}).length, ann: Object.keys(obj.ann || {}).length, docs: Object.keys(obj.docs || {}).length, crono: Object.keys(obj.sections.crono?.list || {}).length, files: (obj.sections.catalog?.files || []).length };
-  for (const s in obj.sections) if (SECTIONS.includes(s)) { if (s === 'catalog' && (!obj.sections.catalog?.files?.length || (D.catalog?.files?.length && FS.mode))) continue; D[s] = obj.sections[s]; await DB.put('kv', 'sec:' + s, D[s]); }
+  for (const s in obj.sections) if (SECTIONS.includes(s)) { if (s === 'catalog' && (!obj.sections.catalog?.files?.length || (D.catalog?.files?.length && FS.mode))) continue; D[s] = secIn(s, obj.sections[s]); await DB.put('kv', 'sec:' + s, secOut(s)); }
   if (D.catalog?.files?.length) { buildCatalog(D.catalog.files); FS.rootName = D.catalog.root || FS.rootName; }
   IMPORT_SUMMARY = before;
   for (const k in obj.ann || {}) { await DB.put('kv', 'ann:' + k, obj.ann[k]); annCache.set(k, obj.ann[k]); }
@@ -1239,10 +1245,11 @@ function route() {
   const params = Object.fromEntries(new URLSearchParams(qs || ''));
   const r = parts[0] || 'hoje'; const arg = parts.slice(1).map(decodeURIComponent).join('/');
   $$('#nav a').forEach(a => a.classList.toggle('on', a.dataset.r === r || (r === 'col' && a.dataset.r === 'biblioteca') || (r === 'lei' && a.dataset.r === 'leis') || (r === 'nota' && a.dataset.r === 'notas') || (r === 'simulado' && a.dataset.r === 'simulados')));
+  if (r !== 'busca' && $('#gsearch') && document.activeElement !== $('#gsearch')) $('#gsearch').value = '';
   const old = $('#view'); const v = document.createElement('section'); v.id = 'view'; v.className = 'view'; old.replaceWith(v);
   const hasData = CAT.length || D.xp.events.length || Object.keys(D.cards).length || Object.keys(D.questions).length;
   if (r === 'conectar' || (!FS.mode && FS.handle && !['perfil', 'conquistas', 'flashcards', 'questoes', 'notas', 'nota', 'cronograma', 'marcacoes', 'caderno', 'busca', 'video'].includes(r)) || (!FS.mode && !CAT.length && (['biblioteca', 'col', 'ler', 'leis'].includes(r) || (r === 'juris' && arg === 'pdfs') || (!hasData && r === 'hoje')))) { renderConnect(v); return; }
-  if (!FS.mode && !['ler', 'lei', 'nota', 'simulado'].includes(r)) v.appendChild(el(`<div class="banner warn noprint">${CAT.length ? 'Pasta de estudos não conectada neste aparelho: seus dados (progresso, grifos, cronograma, flashcards, questões) estão aqui, e cada arquivo abre escolhendo-o no Google Drive na primeira vez.' : 'Seus dados estão aqui, mas a lista de materiais não veio no backup (backup feito antes desta versão). No computador, faça de novo Perfil → Baixar backup completo e restaure aqui.'} <a href="#/conectar">Conectar a pasta</a></div>`));
+  if (!FS.mode && !['ler', 'lei', 'nota', 'simulado'].includes(r)) v.appendChild(el(`<div class="banner warn noprint">${CAT.length ? 'Pasta de estudos não conectada neste aparelho: seus dados (progresso, grifos, cronograma, flashcards, questões) estão aqui, e cada arquivo abre escolhendo-o no Google Drive na primeira vez.' : 'Nenhuma pasta conectada neste aparelho: cronogramas, questões, flashcards e anotações funcionam normalmente; para ver os materiais e as leis, conecte a pasta JUSCONC (ou restaure um backup completo em Perfil).'} <a href="#/conectar">Conectar a pasta</a></div>`));
   const map = { hoje: viewHoje, biblioteca: viewBiblioteca, col: viewCol, ler: viewLer, leis: viewLeis, lei: viewLei, juris: viewJuris, radar: v => RX.mount(v), questoes: viewQuestoes, simulados: viewSimulados, simulado: viewSimulado, flashcards: viewFlashcards, cronograma: viewCronograma, conquistas: viewConquistas, marcacoes: viewMarcacoes, notas: viewNotas, nota: viewNota, perfil: viewPerfil, busca: viewBusca, caderno: viewCaderno, video: viewVideo };
   const banner = v.firstChild; const res = (map[r] || viewHoje)(v, arg, params);
   if (banner && !v.contains(banner)) { if (res && res.then) res.then(() => v.contains(banner) || v.prepend(banner)); else v.prepend(banner); }
@@ -8302,7 +8309,7 @@ async function gBuildUnits(c, onMsg) {
 function planNew(type, name) {
   const id = uid();
   return { id, type, name: name || PTYPES[type].t, color: planNextColor(), on: true, created: Date.now(), src: {}, units: [], udone: {}, plan: [], overrides: {},
-    cfg: { start: today(), end: '', dist: (D.settings.cronoDef || {}).dist || 'tempo', pace: type === 'lei' ? 'qtd' : 'tempo', order: type === 'edital' || type === 'video' ? 'rot' : 'seq', tmin: type === 'inc' ? 30 : 60, pmin: 3, gpd: 2, week: type === 'lei' ? [0, 60, 60, 60, 60, 60, 60] : ((D.settings.cronoDef || {}).week || [0, 90, 90, 90, 90, 90, 60]).slice(), gdays: {}, gorder: [], pph: 9, aph: 30, jmin: 4, speed: 1, extra: 0, bmin: 30 } };
+    cfg: { start: today(), end: '', dist: (D.settings.cronoDef || {}).dist || 'tempo', pace: type === 'lei' ? 'qtd' : 'tempo', order: type === 'edital' || type === 'video' ? 'rot' : 'seq', tmin: type === 'inc' ? 30 : 60, pmin: 3, gpd: 2, week: type === 'lei' ? [0, 30, 30, 30, 30, 30, 30] : ((D.settings.cronoDef || {}).week || [0, 90, 90, 90, 90, 90, 60]).slice(), gdays: {}, gorder: [], pph: 9, aph: 30, jmin: 4, speed: 1, extra: 0, bmin: 30 } };
 }
 
 /* ===================== metas de todos os cronogramas ===================== */
@@ -8396,7 +8403,7 @@ async function plItems(c, m) {
   };
   await modal(`<h3 style="margin-top:0">${esc(c.name)} · ${fmtD(m.date)}</h3><p class="small muted">${esc(plMetaKindLbl(c, m))} · ${fmtMin(m.min)} · marque o que já cumpriu.</p>
     <div class="pitems">${us.map(row).join('')}</div>
-    <div class="acts"><button class="btn" id="piAll">✓ Marcar todos</button><span class="spacer"></span><button class="btn pri" data-close="ok">Fechar</button></div>`, {
+    <div class="acts"><button class="btn" id="piAll">✓ Marcar todos</button>${m.done ? '' : `<label class="small pimv">📅 Mover para <input type="date" id="piMv" value="${m.date}"></label>`}<span class="spacer"></span><button class="btn pri" data-close="ok">Fechar</button></div>`, {
     wide: true, onOpen(box, close) {
       const U = gUnitMap(c);
       box.addEventListener('change', e => { const cb = e.target.closest('[data-iu]'); if (!cb) return; gUnitSet(c, cb.dataset.iu, cb.checked); cb.closest('.pitem').classList.toggle('ok', cb.checked); const all = m.units.every(id => c.udone[id]); if (all && !m.done) { m.done = today(); addXp('meta', 1, m.id); plCheckAllDone(); } else if (!all && m.done && !m.partial) m.done = null; save('crono'); });
@@ -8412,6 +8419,7 @@ async function plItems(c, m) {
         if (c.type === 'video') { videoOpen(u.url, side, u.lt); return; }
         if (u.path) { close('x'); openMaterial(u.path); }
       });
+      if ($('#piMv', box)) $('#piMv', box).onchange = e => { const d = e.target.value; if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || d === m.date) return; m.date = d; m.pinned = true; c.plan.sort((x, y) => x.date.localeCompare(y.date)); save('crono'); toast('Meta movida para ' + fmtD(d)); close('ok'); };
       $('#piAll', box).onclick = () => { $$('[data-iu]', box).forEach(cb => { if (!cb.checked) { cb.checked = true; cb.dispatchEvent(new Event('change', { bubbles: true })); } }); };
     }
   });
@@ -8432,6 +8440,35 @@ async function plStop(c, m) {
   m.done = today(); m.partial = pend.length > 0; addXp('meta', 1, m.id);
   if (pend.length) gRedistribute(c, pend, o.how, today());
   save('crono');
+}
+
+/* ---- gravação compacta dos cronogramas grandes (só no armazenamento e no backup; em uso, tudo fica normal) ---- */
+function cronoPack(cr) {
+  if (!cr || !cr.list) return cr; const out = { ...cr, list: {} };
+  for (const [id, c] of Object.entries(cr.list)) {
+    if (planIsLegacy(c) || !Array.isArray(c.units) || c.units.length < 200) { const { _um, ...r } = c; out.list[id] = r; continue; }
+    const { units, plan, udone, _um, ...rest } = c;
+    const idx = new Map(units.map((u, i) => [u.id, i]));
+    const fields = [...new Set(units.flatMap(u => Object.keys(u)))];
+    const strF = fields.filter(f => { if (!units.every(u => u[f] === undefined || typeof u[f] === 'string')) return false; const set = new Set(units.map(u => u[f])); return set.size < units.length * .5; }); const sf = new Set(strF);
+    const dict = [], dmap = new Map(); const di = v => { let i = dmap.get(v); if (i === undefined) { i = dict.length; dict.push(v); dmap.set(v, i); } return i; };
+    const rows = units.map(u => fields.map(f => u[f] === undefined || u[f] === null ? null : sf.has(f) ? di(u[f]) : u[f]));
+    out.list[id] = { ...rest, _pk: 1, U: { f: fields, s: strF, d: dict, r: rows },
+      P: (plan || []).map(m => ({ ...m, units: (m.units || []).map(x => idx.has(x) ? idx.get(x) : x) })),
+      Dn: Object.entries(udone || {}).map(([k, v]) => [idx.has(k) ? idx.get(k) : k, v]) };
+  }
+  return out;
+}
+function cronoUnpack(cr) {
+  if (!cr || !cr.list) return cr; const out = { ...cr, list: {} };
+  for (const [id, c] of Object.entries(cr.list)) {
+    if (!c || !c._pk) { out.list[id] = c; continue; }
+    const { U, P, Dn, _pk, ...rest } = c; const sf = new Set(U.s);
+    const units = U.r.map(r => { const u = {}; U.f.forEach((f, i) => { const v = r[i]; if (v === null || v === undefined) return; u[f] = sf.has(f) ? U.d[v] : v; }); return u; });
+    const ids = units.map(u => u.id);
+    out.list[id] = { ...rest, units, plan: (P || []).map(m => ({ ...m, units: (m.units || []).map(x => typeof x === 'number' ? ids[x] : x) })), udone: Object.fromEntries((Dn || []).map(([k, v]) => [typeof k === 'number' ? ids[k] : k, v])) };
+  }
+  return out;
 }
 
 /* ===================== Cronograma: telas ===================== */
@@ -9507,7 +9544,7 @@ async function mpTab(body) {
     ${eds.map(e => `<div class="mprow ${e.arch ? 'muted' : ''}" data-ue="${e.id}"><div style="flex:1;min-width:0"><b>${esc(e.sigla)}</b> <span class="small muted">${esc(e.nome || '')}</span><div class="small muted">${esc(e.banca || 'banca não informada')}${e.data ? ' · prova ' + fmtD(e.data) : ''} · ${e.disc.length} disciplinas · ${e.disc.reduce((a, d) => a + d.pts.length, 0)} pontos${e.arch ? ' · arquivado' : ''}</div></div><button class="btn sm pri" data-mec>📋 Cronograma</button><a class="btn sm" href="#/radar">📡</a></div>`).join('')}</div></div>`;
   $('#mpNewM', body).onclick = () => mpDialog('map').then(r => r && mpTab(body));
   $('#mpNewE', body).onclick = () => mpDialog('edital').then(r => r && mpTab(body));
-  body.addEventListener('click', async e => {
+  body.onclick = async e => {
     const r = e.target.closest('[data-um]'); const re = e.target.closest('[data-ue]');
     if (r) { const m = U.find(x => x.id === r.dataset.um);
       if (e.target.closest('[data-mpx]')) { if (!await confirmBox(`Excluir o mapa <b>${esc(m.nome)}</b>?`, 'Excluir', true)) return; api.delUserMap(m.id); INC_DATA = null; mpTab(body); }
@@ -9515,7 +9552,7 @@ async function mpTab(body) {
       if (e.target.closest('[data-mpc]')) { PL_PRESET = { type: 'inc', apply: c => { c.name = 'O que mais cai — ' + m.nome; c.src.ass = { on: !!(m.assuntos || []).length, banca: m.id, nivel: 'ponto', min: 1 }; c.src.art = { on: !!(m.artigos || []).length, banca: m.id, min: 1 }; const ed = eds.find(x => x.id === m.eid); if (ed && ed.data && ed.data > today()) { c.cfg.end = ed.data; c.cfg.dist = 'prazo'; } } }; location.hash = '#/cronograma/novo/inc'; }
     }
     if (re && e.target.closest('[data-mec]')) { const ed = eds.find(x => x.id === re.dataset.ue); PL_PRESET = { type: 'edital', apply: c => { c.name = 'Edital ' + ed.sigla; c.src.from = 'radar'; c.src.eid = ed.id; c.src.withLaws = true; if (ed.data && ed.data > today()) { c.cfg.end = ed.data; c.cfg.dist = 'prazo'; } } }; location.hash = '#/cronograma/novo/edital'; }
-  });
+  };
 }
 /* ---- diálogo: incluir/editar mapa ou edital, com IA ou colando ---- */
 async function mpDialog(kind, m) {
@@ -9785,7 +9822,7 @@ async function viewPerfil(v) {
   $('#kjx').onclick = () => JX.settings();
   $('#pab').onchange = e => { st.autoBackup = e.target.checked; save('settings'); };
   $('#pbk').onclick = async () => { const d = await exportAll(true); download(new Blob([JSON.stringify(d)], { type: 'application/json' }), 'backup_plataforma_' + today() + '.json'); };
-  $('#prest').onchange = async e => { try { const sk = toastSticky('Lendo o backup…'); const o = JSON.parse(await e.target.files[0].text()); sk.remove(); if (!await confirmBox('Restaurar este backup? Os dados atuais deste navegador serão substituídos.', 'Restaurar', true)) return; await importAll(o); await loadData(); if (D.catalog?.files?.length) buildCatalog(D.catalog.files); await loadLaws(); applySettings(); updateTopChips(); toast('Backup restaurado'); route(); } catch (er) { toast('Erro: ' + er.message); } };
+  $('#prest').onchange = async e => { try { const sk = toastSticky('Lendo o backup…'); const o = JSON.parse(await e.target.files[0].text()); sk.remove(); if (!await confirmBox('Restaurar este backup? Os dados atuais deste navegador serão substituídos.', 'Restaurar', true)) return; await importAll(o); await loadData(); if (D.catalog?.files?.length) buildCatalog(D.catalog.files); await loadLaws(); applySettings(); updateTopChips(); const sm = IMPORT_SUMMARY || {}; await modal(`<h3>Backup restaurado</h3><p>Vieram: ${sm.files || 0} materiais da lista, progresso de ${sm.progress || 0}, marcações em ${sm.ann || 0} PDFs, ${sm.docs || 0} textos editados, ${sm.notes || 0} anotações, ${sm.cards || 0} flashcards, ${sm.questions || 0} questões e ${sm.crono || 0} cronograma(s).</p>${FS.mode ? '' : '<p class="small">Neste aparelho a pasta não está conectada: os materiais aparecem na lista e cada arquivo abre escolhendo-o no Google Drive na primeira vez. Os textos das leis vêm dos arquivos LEGIS_textos_*.json — importe-os em Legislação → “Importar textos”.</p>'}<div class="acts"><button class="btn pri" data-close="ok">OK</button></div>`); location.hash = '#/hoje'; route(); } catch (er) { $$('.toast').forEach(t => t.remove()); toast('Erro ao restaurar: ' + er.message, 6000); } };
   $('#pnow').onclick = async () => { try { await doBackup(true); toast('Dados salvos na pasta'); } catch (er) { toast('Erro: ' + er.message); } };
   $('#dlApp').onclick = async () => { try { if (location.protocol === 'file:') throw new Error('Você já está usando o arquivo .html deste computador.'); const r = await fetch(location.href.split('#')[0], { cache: 'no-store' }); if (!r.ok) throw new Error('HTTP ' + r.status); download(await r.blob(), 'Plataforma de Estudos.html'); } catch (er) { toast(er.message); } };
   $('#dlIcs').onclick = () => { const n = gcIcs(); toast(n + ' eventos no arquivo'); };
@@ -10026,7 +10063,7 @@ function homeEditor() {
 }
 function bindHomeEditor(box) {
   const redraw = () => { const open = [...box.querySelectorAll('.hwopts:not([hidden])')].map(x => x.closest('[data-hid]').dataset.hid); box.innerHTML = homeEditor(); open.forEach(id => { const r = box.querySelector(`[data-hid="${id}"]`); if (r) openOpts(r); }); };
-  const openOpts = r => { const o = r.querySelector('.hwopts'); o.hidden = false; renderCfgItems(o, HOME_W[r.dataset.hid].opts()); o.addEventListener('change', () => setTimeout(homeRefresh, 30)); };
+  const openOpts = r => { const o = r.querySelector('.hwopts'); o.hidden = false; renderCfgItems(o, HOME_W[r.dataset.hid].opts()); if (!o.dataset.b) { o.dataset.b = 1; o.addEventListener('change', () => setTimeout(homeRefresh, 30)); } };
   box.addEventListener('change', e => {
     const r = e.target.closest('[data-hid]'); if (!r || e.target.closest('.hwopts')) return; const id = r.dataset.hid;
     if (e.target.matches('[data-hon]')) { cfgSet('home.hide.' + id, !e.target.checked); r.classList.toggle('off', !e.target.checked); }

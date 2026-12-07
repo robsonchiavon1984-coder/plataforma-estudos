@@ -3,6 +3,7 @@
 <title>Plataforma de Estudos — Robson</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link id="rxfonts" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Fraunces:opsz,wght@9..144,500;9..144,600&display=swap">
 <meta name="theme-color" content="#eef2f7">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="apple-mobile-web-app-title" content="Estudos">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>⚖️</text></svg>">
 <style>.textLayer {
   position: absolute;
@@ -595,6 +596,30 @@ input[type=time]{padding:8px 10px;border:1px solid var(--glass-brd);border-radiu
 .mpdrop{margin-top:12px;border:2px dashed var(--line);border-radius:14px;padding:16px;text-align:center;background:var(--panel2)}.mpdrop.on{border-color:var(--acc);background:var(--accsoft)}
 .linklike{color:var(--acc);text-decoration:underline;cursor:pointer}
 .mphelp{background:var(--panel2);padding:8px 10px;border-radius:10px;white-space:pre-wrap;font-size:12.5px}
+
+/* ===================== Engrenagem das abas e configurações gerais ===================== */
+#tabcfgbg{position:fixed;inset:0;background:rgba(15,23,42,.25);z-index:90}
+#tabcfg{position:fixed;top:0;right:0;bottom:0;width:min(460px,100vw);z-index:91;display:flex;flex-direction:column;background:var(--panel);backdrop-filter:var(--blur,blur(18px));-webkit-backdrop-filter:var(--blur,blur(18px));border-left:1px solid var(--glass-brd,var(--line));box-shadow:-10px 0 40px rgba(0,0,0,.18);transform:translateX(105%);transition:transform .22s ease;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}
+#tabcfg.on{transform:none}
+.cfghead{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:16px 18px;border-bottom:1px solid var(--line)}.cfghead b{font-size:18px}
+.cfgbody{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding:6px 18px 18px}
+.cfgfoot{padding:12px 18px;border-top:1px solid var(--line)}.cfgfoot .btn{width:100%;justify-content:center;text-align:center}
+.cfgh{margin:18px 0 6px;font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+.cfgnote{text-align:justify;margin:6px 0}
+.cfgrow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--line);min-height:44px;cursor:pointer}
+.cfgrow>span{flex:1;text-align:left}.cfgrow.col{flex-direction:column;align-items:stretch}.cfgrow.col input[type=range]{width:100%}
+.cfgrow select{max-width:55%}
+.cfgbtn{display:block;width:100%;text-align:left;margin:8px 0;min-height:44px}
+.cfgcol{display:grid;grid-template-columns:1fr 40px 70px auto;gap:6px;align-items:center;margin:6px 0}.cfgcol input[type=text]{min-width:0}
+input.sw{appearance:none;-webkit-appearance:none;width:46px;height:28px;border-radius:999px;background:var(--line);position:relative;cursor:pointer;flex:0 0 46px;transition:background .15s;margin:0}
+input.sw::after{content:'';position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:left .15s}
+input.sw:checked{background:var(--acc)}input.sw:checked::after{left:21px}
+.cfgnav{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px}.cfgnav a{padding:6px 12px;border-radius:999px;border:1px solid var(--line);background:var(--panel);text-decoration:none;color:inherit;font-size:13px}
+.perfilgrid .card{scroll-margin-top:80px}
+@media (max-width:900px){.perfilgrid{grid-template-columns:1fr}}
+#cfgBtn{font-size:18px}
+@media (max-width:900px){#xpchip{display:none}#addBtn .lbl{display:none}header.top{gap:4px}header.top .iconbtn{width:38px;height:38px;min-width:38px}}
+@media (max-width:700px){#webBtn{display:none}}
 </style></head>
 <body><div style="padding:40px;font-family:sans-serif">Carregando a plataforma…</div>
 <script>/**
@@ -1036,7 +1061,7 @@ async function rescan(silent = false, pre = null) {
   buildCatalog(list);
   if (hadPrev) {
     const novos = CAT.filter(f => !prev.has(f.path));
-    if (novos.length) { notify(plural(novos.length, 'arquivo novo encontrado', 'arquivos novos encontrados') + ' na pasta: ' + novos.slice(0, 3).map(f => f.name).join('; ') + (novos.length > 3 ? '…' : ''), '#/biblioteca'); D.settings.newFiles = novos.map(f => f.path).concat(D.settings.newFiles || []).slice(0, 300); save('settings'); }
+    if (novos.length && D.settings.notifyNew !== false) { notify(plural(novos.length, 'arquivo novo encontrado', 'arquivos novos encontrados') + ' na pasta: ' + novos.slice(0, 3).map(f => f.name).join('; ') + (novos.length > 3 ? '…' : ''), '#/biblioteca'); D.settings.newFiles = novos.map(f => f.path).concat(D.settings.newFiles || []).slice(0, 300); save('settings'); }
   }
   await loadLaws();
   if (!silent) toast(CAT.length + ' materiais na sua pasta');
@@ -1116,7 +1141,7 @@ function shell() {
       <button class="iconbtn" id="sideBtn" title="Recolher / expandir o menu">☰</button>
       <div class="search"><span class="si">🔎</span><input id="gsearch" type="search" placeholder="Buscar materiais, leis, anotações, questões…"></div>
       <div class="spacer"></div>
-      <button class="btn sm pri" id="addBtn" title="Inserir novos conteúdos">＋ Adicionar</button>
+      <button class="btn sm pri" id="addBtn" title="Inserir novos conteúdos">＋<span class="lbl"> Adicionar</span></button>
       <span class="chip" id="xpchip" title="Sequência, XP de hoje e nível"></span>
       <button class="iconbtn" id="aiBtn" title="Assistente Gemini: conversar sobre o que está aberto, gerar flashcards e simulados">🤖</button>
       <button class="iconbtn" id="webBtn" title="Pesquisar na internet ao lado (Google), sem sair da página">🌐</button>
@@ -1124,7 +1149,8 @@ function shell() {
       <button class="iconbtn" id="ttsBtn" title="Leitor em voz (ler a seleção ou o material aberto)">🔊</button>
       <div style="position:relative"><button class="iconbtn" id="bellBtn" title="Notificações">🔔<span class="dot" id="belldot" style="display:none"></span></button></div>
       <button class="iconbtn" id="darkBtn" title="Modo noturno">🌙</button>
-      <div class="avatar" id="avatar" title="Seu perfil"></div>
+      <button class="iconbtn" id="cfgBtn" title="Configurações desta aba">⚙</button>
+      <div class="avatar" id="avatar" title="Perfil e configurações gerais"></div>
     </header>
     <div class="work" id="work"><section class="view" id="view"></section></div>
   </div></div>`;
@@ -1133,6 +1159,7 @@ function shell() {
   $('#sideBtn').onclick = () => setSide($('#side').classList.contains('col'));
   $('#darkBtn').onclick = () => { D.settings.dark = !D.settings.dark; save('settings'); applySettings(); };
   $('#avatar').onclick = () => location.hash = '#/perfil';
+  $('#cfgBtn').onclick = () => openTabSettings();
   $('#xpchip').onclick = () => location.hash = '#/conquistas';
   $('#bellBtn').onclick = toggleNotifs;
   $('#ttsBtn').onclick = () => TTS.startAuto();
@@ -2867,7 +2894,7 @@ async function newCardDialog(c) {
 }
 function fcReview(body, params) {
   let list = params.all ? Object.values(D.cards).filter(c => !params.deck || c.deck === params.deck || c.deck.startsWith(params.deck + '/')) : cardsDue(params.deck || '');
-  list = list.sort(() => Math.random() - .5); let i = 0, done = 0, ok = 0; const again = [];
+  list = D.settings.fcOrder === 'due' ? list.sort((a, b) => (a.due || '').localeCompare(b.due || '')) : list.sort(() => Math.random() - .5); if (+D.settings.fcMax > 0) list = list.slice(0, +D.settings.fcMax); let i = 0, done = 0, ok = 0; const again = [];
   const show = () => {
     if (i >= list.length && again.length) { list.push(...again.splice(0)); }
     const c = list[i]; if (!c) { body.innerHTML = `<div class="fc">Sessão concluída!\n\n${done} respostas · ${ok} acertos</div><div class="row" style="justify-content:center;margin-top:14px"><a class="btn pri" href="#/flashcards">Voltar</a></div>`; if (done >= 10) addXp('cardsess'); updateTopChips(); return; }
@@ -3112,7 +3139,7 @@ function viewConquistas(v) {
 }
 
 /* ===================== PERFIL ===================== */
-function viewPerfil(v) {
+function viewPerfilOld(v) {
   v.innerHTML = `<h1>Perfil e ajustes</h1>
   <div class="grid g2"><div class="card"><h3 style="margin-top:0">Perfil</h3><div class="row"><div class="avatar" style="width:64px;height:64px;font-size:22px;${D.settings.photo ? `background-image:url(${D.settings.photo})` : ''}">${D.settings.photo ? '' : esc((D.settings.name || 'R')[0])}</div><label class="btn sm">Trocar foto<input type="file" id="ph" accept="image/*" style="display:none"></label></div>
    <label class="f">Nome</label><input type="text" id="pn" value="${esc(D.settings.name)}" style="width:100%">
@@ -5629,7 +5656,11 @@ async function markDeleted(ids) { ids.forEach(i => DELETED.add(i)); await DB.set
     if (kind === 'jxr') { const l = RESULTS.slice(0, 40); return { label: `${l.length} julgados filtrados`, text: l.map((r, i) => `#${i + 1} ${mainText(r)}\n${(r.explicacao || []).join(' ').slice(0, 900)}\n${shortCit(r)}`).join('\n\n') }; }
     return null;
   }
-  return { mount, active, remote, read: jxRead, aiCtx, aiText, search, linksChanged, allRecs, find, labelOf, setLido, get count() { return RECS.length; } };
+  // configurações da base, a partir da engrenagem da plataforma e do Perfil
+  async function settings() { if (!active()) { location.hash = '#/juris'; for (let i = 0; i < 120 && !active(); i++) await sleep(250); } if (active()) { loadCfgForm(); $('#dlgCfg').showModal(); } }
+  async function cfg() { ensureHost(); if (!INITP) INITP = init().catch(e => console.error(e)); await INITP; return CFG; }
+  async function setCfg(o) { const c = await cfg(); Object.assign(c, o); await DB.set('cfg', c); return c; }
+  return { mount, active, remote, read: jxRead, aiCtx, aiText, search, linksChanged, allRecs, find, labelOf, setLido, settings, cfg, setCfg, get count() { return RECS.length; } };
 
 })();
 
@@ -6865,6 +6896,7 @@ API={
     return {inc,mapleg:ml,bancas:[['FGV','FGV'],['FCC','FCC'],['JUIZ','cargo de juiz (todas as bancas)']].concat(U.map(m=>[m.id,m.nome+(m.banca?' — '+m.banca:'')])),userMaps:U,
       leiseca:(D.leiseca||[]).map(L=>({nome:L.nome,ref:L.ref,disc:L.disc,k:L.k,plat:pl(L.k),arts:L.arts||{},parcial:!!L.parcial})),
       prec:Object.values(PREC).map(P=>({disc:P.disc,temas:P.temas.map(t=>({id:t.id,nome:t.nome,inc:t.inc||{},itens:(P.byTema[t.id]||[]).map(it=>({id:it.id,tp:it.tp,n:it.n,l:it.l,x:String(it.x||'').slice(0,700),jid:(RXMAP&&RXMAP[it.id])||null}))}))}))}},
+  settings(){openSettings()},archive(){openArchive()},
   userMaps(){return userMaps()},
   saveUserMap(m){const L=userMaps().filter(x=>x.id!==m.id);L.push(m);KV.set('incU',L);if(st.view==='inc')render();return m},
   delUserMap(id){KV.set('incU',userMaps().filter(x=>x.id!==id));if(st.view==='inc')render()},
@@ -6959,6 +6991,7 @@ KV.init();
   }
   return {
     mount,
+    async openSettings(what) { if (!(HOST && HOST.isConnected && READY)) { location.hash = '#/radar'; for (let i = 0; i < 120 && !(HOST && HOST.isConnected && READY); i++) await sleep(250); } if (API) what === 'archive' ? API.archive() : API.settings(); },
     async api() { ensureHost(); if (!INITP) INITP = init(); await INITP; if (!READY || !API) throw new Error('não encontrei os dados do Radar na pasta (_plataforma/radar_dados.json.gz)'); return API; },
     async incidencia() { ensureHost(); if (!INITP) INITP = init(); await INITP; if (!READY || !API) throw new Error('não encontrei os dados do Radar na pasta (_plataforma/radar_dados.json.gz)'); return API.incidencia(); },
     async editais() { ensureHost(); if (!INITP) INITP = init(); await INITP; if (!READY || !API) throw new Error('não encontrei os dados do Radar na pasta (_plataforma/radar_dados.json.gz)'); return API.editais(); },
@@ -7168,7 +7201,7 @@ const LK = {
   },
   pdfDraw(i) {
     const d = P.pages && P.pages[i]; if (!d || !P.f) return;
-    d.querySelectorAll('.lkchip').forEach(x => x.remove());
+    d.querySelectorAll('.lkchip').forEach(x => x.remove()); if (D.settings.lkHide) return;
     const list = LK.of({ t: 'pdf', path: P.f.path, page: i }); if (!list.length) return;
     const groups = new Map();
     list.forEach(x => { const r = x.me.rect; const k = r ? Math.round(r[1]) : -1; if (!groups.has(k)) groups.set(k, { r, n: 0, me: x.me }); groups.get(k).n++; });
@@ -7191,6 +7224,7 @@ const LK = {
   docDraw() {
     const paper = $('#paper'), wrap = $('#dwrap'); if (!paper || !wrap || !DOC) return;
     let layer = wrap.querySelector('.lklayer'); if (!layer) { layer = el('<div class="lklayer"></div>'); wrap.appendChild(layer); }
+    if (D.settings.lkHide) { layer.innerHTML = ''; paper.querySelectorAll('.haslk').forEach(x => x.classList.remove('haslk')); return; }
     layer.innerHTML = '';
     const base = DOC.type === 'lei' ? { t: 'lei', key: DOC.lawKey } : LK.docEp(null); if (!base) return;
     const list = LK.of(base);
@@ -9060,7 +9094,7 @@ function agContinue(el) {
   const f0 = CATMAP.get(r[0].path) || r[0].virtual; const p0 = D.progress[r[0].path] || {};
   el.innerHTML = `<div class="card"><div class="small muted">CONTINUAR LENDO</div>
     <div class="row" style="margin-top:6px"><div class="kind k-${f0.kind || 'pdf'}">${KLBL[f0.kind || 'pdf']}</div><div style="flex:1;min-width:0"><b>${esc(f0.name || r[0].title)}</b><div class="small muted">${p0.page ? 'pág. ' + p0.page + (p0.pages ? ' de ' + p0.pages : '') : ''}</div><div class="prog" style="margin-top:6px"><i style="width:${pctOf(r[0].path)}%"></i></div></div><button class="btn pri" data-rc="0">Continuar ▸</button></div>
-    ${r.slice(1, 6).map((x, i) => { const f = CATMAP.get(x.path) || x.virtual; const p = D.progress[x.path] || {}; return `<div class="row rcrow" data-rc="${i + 1}"><span class="kind k-${f.kind || 'pdf'} sm">${KLBL[f.kind || 'pdf']}</span><span style="flex:1;min-width:0" class="ell">${esc(f.name || x.title)}</span><span class="small muted">${p.page ? 'pág. ' + p.page + (p.pages ? '/' + p.pages : '') : ''}${x.at ? ' · ' + fmtD(new Date(x.at)) : ''}</span></div>`; }).join('')}</div>`;
+    ${r.slice(1, +cfgGet('home.contN', 6)).map((x, i) => { const f = CATMAP.get(x.path) || x.virtual; const p = D.progress[x.path] || {}; return `<div class="row rcrow" data-rc="${i + 1}"><span class="kind k-${f.kind || 'pdf'} sm">${KLBL[f.kind || 'pdf']}</span><span style="flex:1;min-width:0" class="ell">${esc(f.name || x.title)}</span><span class="small muted">${p.page ? 'pág. ' + p.page + (p.pages ? '/' + p.pages : '') : ''}${x.at ? ' · ' + fmtD(new Date(x.at)) : ''}</span></div>`; }).join('')}</div>`;
   el.onclick = e => { const b = e.target.closest('[data-rc]'); if (b) agOpenRecent(r[+b.dataset.rc]); };
 }
 /* ---- metas de hoje (todos os cronogramas) ---- */
@@ -9183,30 +9217,31 @@ function viewHoje(v) {
   const s = streakInfo(); const lv = levelOf(totalXp()); const tx = totalXp();
   const recent = [...CAT].sort((a, b) => b.mtime - a.mtime).slice(0, 8);
   const due = cardsDue().length; const revs = plTodayMetas().filter(x => (x.m.kind === 'revisao') && !x.m.done).length;
+  const H = k => !cfgGet('home.hide.' + k, false);
   v.innerHTML = `<h1>${saud}, ${esc((D.settings.name || '').split(' ')[0].toUpperCase())}!</h1><p class="sub">O que estudar hoje, o que ficou para trás e quanto falta para as provas.</p>
   ${FS.mode === 'input' ? `<div class="banner warn">Pasta aberta em modo somente leitura: seus dados ficam neste navegador. Faça backup em Perfil → Backup, ou conecte com "Escolher a pasta" para salvar automaticamente na pasta.</div>` : ''}
   ${agImportBanner()}
   <div class="grid hojegrid">
-   <div><div id="hToday"></div><div id="hLate"></div><div id="hCont"></div>
-    <div class="card"><div class="row"><h3 style="margin:0">Seus cursos e materiais</h3><span class="spacer"></span><a class="btn sm" href="#/biblioteca">Ver todos</a></div>
+   <div>${H('metas') ? '<div id="hToday"></div>' : ''}${H('late') ? '<div id="hLate"></div>' : ''}${H('cont') ? '<div id="hCont"></div>' : ''}
+    ${H('cursos') ? `<div class="card"><div class="row"><h3 style="margin:0">Seus cursos e materiais</h3><span class="spacer"></span><a class="btn sm" href="#/biblioteca">Ver todos</a></div>
       <div class="grid g3" style="margin-top:12px">${collections().map(([col, files]) => colCard(col, files)).join('')}
-      <a class="card" href="#/leis" style="text-decoration:none;color:inherit"><span class="tag">LEGISLAÇÃO</span><h3 style="margin:10px 0 8px">Leis (pasta LEGIS)</h3><div class="small muted">${LAWS.tree ? LAWS.count + ' leis e atos' : 'textos das leis'}</div></a></div></div>
-    ${recent.length ? `<details class="card"><summary><b>Atualizações recentes na pasta</b></summary><div class="list" id="recent" style="margin-top:8px">${recent.map(f => matItem(f)).join('')}</div></details>` : ''}
+      <a class="card" href="#/leis" style="text-decoration:none;color:inherit"><span class="tag">LEGISLAÇÃO</span><h3 style="margin:10px 0 8px">Leis (pasta LEGIS)</h3><div class="small muted">${LAWS.tree ? LAWS.count + ' leis e atos' : 'textos das leis'}</div></a></div></div>` : ''}
+    ${recent.length && H('recent') ? `<details class="card"><summary><b>Atualizações recentes na pasta</b></summary><div class="list" id="recent" style="margin-top:8px">${recent.map(f => matItem(f)).join('')}</div></details>` : ''}
    </div>
-   <div><div id="hCd"></div><div id="hPanel"></div><div id="hGc"></div>
-    <div class="card"><div class="small muted">SEU RITMO</div>
+   <div>${H('cd') ? '<div id="hCd"></div>' : ''}${H('panel') ? '<div id="hPanel"></div>' : ''}${H('gc') ? '<div id="hGc"></div>' : ''}
+    ${H('ritmo') ? `<div class="card"><div class="small muted">SEU RITMO</div>
       <div class="row" style="margin:8px 0"><div><div class="stat">🔥 ${s.cur}</div><div class="statl">dias seguidos (recorde ${s.best})</div></div><span class="spacer"></span><div style="text-align:right"><div class="stat">Nv ${lv.i + 1}</div><div class="statl">${esc(lv.name)}</div></div></div>
       <div class="prog"><i style="width:${lv.next ? Math.round((tx - lv.base) / (lv.next - lv.base) * 100) : 100}%"></i></div><div class="small muted" style="margin-top:4px">${lv.next ? 'faltam ' + (lv.next - tx) + ' XP para o nível ' + (lv.i + 2) : 'nível máximo'}</div>
-      <div class="small" style="margin-top:10px">Hoje: <b>${studyXp(today())}</b> / ${D.settings.goal} XP de estudo</div></div>
-    <div class="card"><div class="small muted">MISSÕES DE HOJE</div>
+      <div class="small" style="margin-top:10px">Hoje: <b>${studyXp(today())}</b> / ${D.settings.goal} XP de estudo</div></div>` : ''}
+    ${H('missoes') ? `<div class="card"><div class="small muted">MISSÕES DE HOJE</div>
       ${ms.map(m => `<div class="row" style="margin:8px 0"><span>${md[m.id] ? '✅' : '⬜'}</span><span style="flex:1" class="small">${esc(m.txt)}<br><span class="muted">${Math.min(missionCount(m), m.n)} / ${m.n}</span></span><span class="tag">+${m.xp} XP</span></div>`).join('')}
-      <div class="small muted">🎁 Baú do dia: ${ms.filter(m => md[m.id]).length} de 3 missões ${md.chest ? '— aberto!' : ''}</div></div>
-    <div class="card"><div class="small muted">REVISÕES</div>
+      <div class="small muted">🎁 Baú do dia: ${ms.filter(m => md[m.id]).length} de 3 missões ${md.chest ? '— aberto!' : ''}</div></div>` : ''}
+    ${H('revisoes') ? `<div class="card"><div class="small muted">REVISÕES</div>
       <div class="row" style="margin-top:8px"><span>🃏</span><span style="flex:1">${plural(due, 'flashcard pendente', 'flashcards pendentes')}</span><a class="btn sm" href="#/flashcards">Revisar</a></div>
       <div class="row" style="margin-top:8px"><span>🔁</span><span style="flex:1">${plural(revs, 'revisão no cronograma', 'revisões no cronograma')}</span></div>
-      <div class="row" style="margin-top:8px"><span>❌</span><span style="flex:1">${plural(cadernoErros().length, 'item no caderno de erros', 'itens no caderno de erros')}</span><a class="btn sm" href="#/caderno">Abrir</a></div></div>
+      <div class="row" style="margin-top:8px"><span>❌</span><span style="flex:1">${plural(cadernoErros().length, 'item no caderno de erros', 'itens no caderno de erros')}</span><a class="btn sm" href="#/caderno">Abrir</a></div></div>` : ''}
    </div></div>`;
-  agTodayCard($('#hToday', v)); agLateCard($('#hLate', v)); agContinue($('#hCont', v)); agCountdown($('#hCd', v)); agPanel($('#hPanel', v)); if (typeof gcMini === 'function') gcMini($('#hGc', v));
+  const W = (id, f) => { const e = $(id, v); if (e) f(e); }; W('#hToday', agTodayCard); W('#hLate', agLateCard); W('#hCont', agContinue); W('#hCd', agCountdown); W('#hPanel', agPanel); W('#hGc', gcMini);
   agBindImport(v); if ($('#recent', v)) bindOpen($('#recent', v));
   if (D.settings.lastVisit !== today()) { D.settings.lastVisit = today(); save('settings'); addXp('login'); applyProtectors(); }
 }
@@ -9518,6 +9553,212 @@ async function mpDialog(kind, m) {
     }
   });
   return saved;
+}
+
+/* ===================== Engrenagem de cada aba e configurações gerais (Perfil) =====================
+   ⚙ na barra de cima abre as configurações da aba aberta (folha lateral, própria para o iPad);
+   o Perfil reúne as configurações gerais: aparência, pasta e Google Drive, chaves e IDs, backup e downloads, iPad. */
+function cfgGet(path, def) { let o = D.settings; for (const k of path.split('.')) { if (o == null) return def; o = o[k]; } return o === undefined ? def : o; }
+function cfgSet(path, v) { const ks = path.split('.'); let o = D.settings; for (const k of ks.slice(0, -1)) o = o[k] = (o[k] && typeof o[k] === 'object') ? o[k] : {}; o[ks[ks.length - 1]] = v; save('settings'); }
+// controles: cada um aplica na hora
+const SX = {
+  h: t => ({ t: 'h', l: t }),
+  note: t => ({ t: 'note', l: t }),
+  tog: (l, k, o = {}) => ({ t: 'tog', l, k, ...o }),
+  sel: (l, k, opts, o = {}) => ({ t: 'sel', l, k, opts, ...o }),
+  rng: (l, k, min, max, step, o = {}) => ({ t: 'rng', l, k, min, max, step, ...o }),
+  btn: (l, fn, o = {}) => ({ t: 'btn', l, fn, ...o }),
+  html: (html, bind) => ({ t: 'html', html, bind })
+};
+const TAB_GROUPS = { hoje: 'hoje', biblioteca: 'mat', col: 'mat', ler: 'mat', leis: 'leis', lei: 'leis', juris: 'juris', radar: 'radar', questoes: 'quest', caderno: 'quest', simulados: 'sim', simulado: 'sim', flashcards: 'fc', cronograma: 'crono', notas: 'notas', nota: 'notas', marcacoes: 'marc', conquistas: 'conq', busca: 'busca', video: 'crono', perfil: 'perfil' };
+const TAB_NAMES = { hoje: 'Hoje', mat: 'Cursos e materiais', leis: 'Legislação', juris: 'Jurisprudência', radar: 'Radar de editais', quest: 'Questões e caderno de erros', sim: 'Simulados', fc: 'Flashcards', crono: 'Cronograma', notas: 'Minhas anotações', marc: 'Marcações', conq: 'Conquistas', busca: 'Busca', perfil: 'Perfil' };
+function curTab() { const r = (decodeURI(location.hash || '#/hoje').slice(2).split(/[/?]/)[0]) || 'hoje'; return TAB_GROUPS[r] || 'hoje'; }
+const SX_SHARED = {
+  docfs: () => SX.rng('Tamanho da letra dos documentos (leis, apostilas, anotações)', 'docfs', 12, 26, 1, { fmt: v => v + ' px', after: () => applySettings() }),
+  tts: () => SX.btn('🔊 Leitor em voz: voz, velocidade, pronúncia', () => ttsSettings()),
+  paren: () => SX.tog('O leitor em voz pula o que está entre parênteses', { get: () => !!D.settings.tts?.skipParen, set: v => TTS.setParen(v) }),
+  ai: () => SX.btn('🤖 Assistente Gemini: chave e modelo', () => gemSettings()),
+  lk: () => SX.tog('Mostrar as marcas de vínculo (🔗) nos textos e PDFs', { get: () => !D.settings.lkHide, set: v => { D.settings.lkHide = !v; save('settings'); LK.refresh(); } }),
+  tb: () => SX.tog('Barra de ferramentas completa nos PDFs e documentos', 'tbFull', { rr: true }),
+  alk: () => SX.btn('🔗 Vínculos automáticos: números e atualização', () => { modal('<div id="alkm"></div><div class="acts"><button class="btn" data-close="ok">Fechar</button></div>', { onOpen(m) { alkCard($('#alkm', m)); } }); })
+};
+const TAB_CFG = {
+  hoje: () => [
+    SX.h('O que aparece em Hoje'),
+    ...[['metas', 'Metas de hoje (todos os cronogramas)'], ['late', 'Conteúdo atrasado'], ['cont', 'Continuar lendo'], ['cursos', 'Seus cursos e materiais'], ['recent', 'Atualizações recentes na pasta'], ['cd', 'Contagem regressiva das provas'], ['panel', 'Painel de tarefas, lembretes e anotações'], ['gc', 'Situação do Google Agenda'], ['ritmo', 'Seu ritmo (sequência e nível)'], ['missoes', 'Missões de hoje'], ['revisoes', 'Revisões (flashcards, cronograma, caderno de erros)']]
+      .map(([k, l]) => SX.tog(l, { get: () => !cfgGet('home.hide.' + k, false), set: v => cfgSet('home.hide.' + k, !v) }, { rr: true })),
+    SX.sel('Itens em “Continuar lendo”', 'home.contN', [[3, '3'], [6, '6'], [10, '10']], { num: true, def: 6, rr: true }),
+    SX.rng('Meta diária de XP de estudo', 'goal', 10, 150, 5, { fmt: v => v + ' XP', after: () => updateTopChips(), rr: true })
+  ],
+  mat: () => [
+    SX.h('Cursos (como aparecem em Hoje e em Cursos e materiais)'),
+    SX.html(() => { const cols = [...new Set(CAT.map(f => f.col))]; return cols.length ? cols.map(c => { const s = D.settings.collections[c] || {}; return `<div class="cfgcol" data-col="${esc(c)}"><input type="text" data-ct value="${esc(colTitle(c))}" title="Nome do curso"><input type="color" data-cc value="${esc(s.color || '#5f9e1d')}" title="Cor"><input type="number" data-co value="${s.order ?? ''}" placeholder="ordem" title="Ordem (1, 2, 3…)"><label class="small"><input type="checkbox" data-ch ${s.hidden ? 'checked' : ''}> ocultar</label></div>`; }).join('') + '<p class="small muted">Ocultar não apaga arquivos. A cor aparece no cartão do curso.</p>' : '<p class="small muted">Conecte a pasta para ver os cursos.</p>'; },
+      box => box.addEventListener('change', e => { const r = e.target.closest('[data-col]'); if (!r) return; const c = r.dataset.col; const s = D.settings.collections[c] = { ...(D.settings.collections[c] || {}) };
+        if (e.target.matches('[data-ct]')) s.title = e.target.value.trim() || undefined; if (e.target.matches('[data-cc]')) s.color = e.target.value; if (e.target.matches('[data-co]')) s.order = e.target.value === '' ? undefined : +e.target.value; if (e.target.matches('[data-ch]')) s.hidden = e.target.checked; save('settings'); route(); })),
+    SX.h('Leitura de PDF'),
+    SX.sel('Cor de fundo das páginas', 'pdfTheme', [['normal', 'normal (branco)'], ['sepia', 'sépia'], ['dark', 'escuro']], { def: 'normal', rr: true }),
+    SX.tog('Com o Apple Pencil, só a caneta desenha (o dedo rola a página)', { get: () => penOnly(), set: v => { D.settings.penOnly = v; save('settings'); } }),
+    SX_SHARED.tb(), SX_SHARED.lk(), SX_SHARED.docfs(),
+    SX.h('Pasta'),
+    SX.tog('Avisar quando houver arquivos novos na pasta', { get: () => D.settings.notifyNew !== false, set: v => { D.settings.notifyNew = v; save('settings'); } }),
+    SX.tog('Guardar neste aparelho cópia dos arquivos já abertos (abrem mais rápido e sem internet)', { get: () => D.settings.gdCache !== false, set: v => { D.settings.gdCache = v; save('settings'); } }),
+    SX.btn('🔄 Atualizar a lista de arquivos da pasta', () => rescan()),
+    SX.btn('🧹 Apagar as cópias de arquivos deste aparelho', async () => { if (await confirmBox('Apagar as cópias de PDFs e outros arquivos guardadas neste aparelho? Os originais e seus dados não são afetados.', 'Apagar cópias')) { await DB.clear('files'); FS.pieces.clear(); toast('Cópias apagadas'); } }),
+    SX_SHARED.tts()
+  ],
+  leis: () => [
+    SX.h('Leitura das leis'),
+    SX_SHARED.docfs(),
+    SX.tog('Ocultar o texto revogado (riscado)', 'hideRevoked', { rr: true }),
+    SX.tog('Mostrar o sumário com os artigos ao lado', { get: () => !D.settings.outlineHidden, set: v => { D.settings.outlineHidden = !v; save('settings'); }, rr: true }),
+    SX_SHARED.tb(), SX_SHARED.lk(), SX_SHARED.alk(),
+    SX.h('Leitor em voz'), SX_SHARED.paren(), SX_SHARED.tts()
+  ],
+  juris: () => [
+    SX.h('Base de julgados'),
+    SX.btn('⚙ Configurações da base: IA (Claude e Gemini), Google, vocabulário, aparência', () => { closeTabSettings(); JX.settings(); }),
+    SX.note('Ali ficam as chaves de API da catalogação de decisões, o ID do cliente do Google da base e o tamanho do texto de leitura. As mesmas chaves aparecem em Perfil → Chaves e IDs.'),
+    SX_SHARED.lk(), SX_SHARED.alk(),
+    SX.h('Leitor em voz'), SX_SHARED.paren(), SX_SHARED.tts()
+  ],
+  radar: () => [
+    SX.h('Radar de editais'),
+    SX.btn('⚙ Configurações do Radar: editais ocultos, exportar e importar personalizações', () => { closeTabSettings(); RX.openSettings(); }),
+    SX.btn('🗄 Editais arquivados', () => { closeTabSettings(); RX.openSettings('archive'); }),
+    SX.btn('🎯 Mapas de incidência e editais de outras bancas (com IA)', () => { closeTabSettings(); location.hash = '#/cronograma/mapas'; }),
+    SX_SHARED.tts()
+  ],
+  quest: () => [SX.h('Questões e caderno de erros'), SX.note('A criação de questões e simulados a partir dos seus materiais usa o assistente Gemini.'), SX_SHARED.ai(), SX_SHARED.docfs(), SX_SHARED.tts()],
+  sim: () => [SX.h('Simulados'), SX.note('Os simulados gerados por IA usam o assistente Gemini; os de PDF usam o gabarito da pasta.'), SX_SHARED.ai(), SX_SHARED.tts()],
+  fc: () => [
+    SX.h('Revisão de flashcards'),
+    SX.sel('Cartões por sessão', 'fcMax', [[0, 'todos os pendentes'], [20, '20'], [50, '50'], [100, '100']], { num: true, def: 0 }),
+    SX.sel('Ordem', 'fcOrder', [['rand', 'aleatória'], ['due', 'os mais atrasados primeiro']], { def: 'rand' }),
+    SX_SHARED.ai(), SX_SHARED.tts()
+  ],
+  crono: () => [
+    SX.h('Cronogramas que aparecem em Hoje e no Google Agenda'),
+    SX.html(() => planList().map(c => `<label class="ckl"><input type="checkbox" data-pon="${c.id}" ${planOn(c) ? 'checked' : ''}> ${planType(c).ic} ${esc(c.name)}</label>`).join('') || '<p class="small muted">Nenhum cronograma ainda.</p>',
+      box => box.addEventListener('change', e => { const cb = e.target.closest('[data-pon]'); if (!cb) return; D.crono.list[cb.dataset.pon].on = cb.checked; save('crono'); route(); })),
+    SX.btn('📆 Google Agenda', () => { closeTabSettings(); location.hash = '#/cronograma/gcal'; }),
+    SX.btn('🎯 Provas', () => { closeTabSettings(); location.hash = '#/cronograma/provas'; }),
+    SX.btn('🗺 Mapas e editais de outras bancas', () => { closeTabSettings(); location.hash = '#/cronograma/mapas'; }),
+    SX.btn('🔔 Permitir avisos dos lembretes neste aparelho', async () => { if (!('Notification' in window)) return toast('Este navegador não permite avisos'); const r = await Notification.requestPermission(); toast(r === 'granted' ? 'Avisos permitidos' : 'Avisos não permitidos'); }),
+    SX.note('No iPad, os avisos só funcionam com a plataforma adicionada à Tela de Início (iPadOS 16.4 ou mais novo). Com o Google Agenda ligado, os lembretes com data também chegam pela agenda.')
+  ],
+  notas: () => [SX.h('Anotações'), SX_SHARED.docfs(), SX_SHARED.lk(), SX_SHARED.ai(), SX_SHARED.tts()],
+  marc: () => [SX.h('Marcações'), SX_SHARED.lk(), SX_SHARED.docfs()],
+  conq: () => [SX.h('Conquistas e ritmo'), SX.rng('Meta diária de XP de estudo', 'goal', 10, 150, 5, { fmt: v => v + ' XP', after: () => updateTopChips(), rr: true }), SX.tog('Mostrar as missões de hoje na página Hoje', { get: () => !cfgGet('home.hide.missoes', false), set: v => cfgSet('home.hide.missoes', !v) })],
+  busca: () => [SX.note('A busca procura nos nomes dos materiais, nas leis, nas anotações, nas questões e na base de julgados.'), SX_SHARED.docfs()],
+  perfil: () => [SX.note('Esta é a página das configurações gerais. Cada aba tem a sua engrenagem ⚙ na barra de cima.')]
+};
+function renderCfgItems(box, items) {
+  box.innerHTML = '';
+  for (const it of items) {
+    const get = () => typeof it.k === 'object' ? it.k.get() : cfgGet(it.k, it.def);
+    const set = v => { if (typeof it.k === 'object') it.k.set(v); else cfgSet(it.k, v); if (it.after) it.after(v); if (it.rr) setTimeout(() => { if (!document.querySelector('.modalbg')) route(); }, 50); };
+    let n;
+    if (it.t === 'h') n = el(`<h4 class="cfgh">${esc(it.l)}</h4>`);
+    else if (it.t === 'note') n = el(`<p class="small muted cfgnote">${esc(it.l)}</p>`);
+    else if (it.t === 'tog') { n = el(`<label class="cfgrow"><span>${esc(it.l)}</span><input type="checkbox" class="sw"></label>`); const i = $('input', n); i.checked = !!get(); i.onchange = () => set(i.checked); }
+    else if (it.t === 'sel') { n = el(`<label class="cfgrow"><span>${esc(it.l)}</span><select>${it.opts.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join('')}</select></label>`); const s = $('select', n); s.value = String(get() ?? ''); s.onchange = () => set(it.num ? +s.value : s.value); }
+    else if (it.t === 'rng') { n = el(`<label class="cfgrow col"><span>${esc(it.l)} <b class="rv"></b></span><input type="range" min="${it.min}" max="${it.max}" step="${it.step}"></label>`); const r = $('input', n), rv = $('.rv', n); r.value = get(); rv.textContent = it.fmt ? it.fmt(r.value) : r.value; r.oninput = () => { rv.textContent = it.fmt ? it.fmt(r.value) : r.value; cfgSet(it.k, +r.value); it.after && it.after(+r.value); }; r.onchange = () => { if (it.rr) route(); }; }
+    else if (it.t === 'btn') { n = el(`<button class="btn cfgbtn">${esc(it.l)}</button>`); n.onclick = () => it.fn(); }
+    else if (it.t === 'html') { n = el(`<div class="cfghtml">${it.html()}</div>`); it.bind && it.bind(n); }
+    if (n) box.appendChild(n);
+  }
+}
+function closeTabSettings() { const s = $('#tabcfg'); if (s) { s.classList.remove('on'); setTimeout(() => s.remove(), 220); } const b = $('#tabcfgbg'); if (b) b.remove(); }
+function openTabSettings() {
+  if ($('#tabcfg')) return closeTabSettings();
+  const tab = curTab(); if (tab === 'perfil') { toast('Você já está nas configurações gerais'); return; }
+  const bg = el('<div id="tabcfgbg"></div>'); bg.onclick = closeTabSettings; document.body.appendChild(bg);
+  const s = el(`<aside id="tabcfg" role="dialog" aria-label="Configurações"><div class="cfghead"><div><div class="small muted">CONFIGURAÇÕES DA ABA</div><b>⚙ ${esc(TAB_NAMES[tab] || '')}</b></div><button class="iconbtn" id="cfgx" title="Fechar">✕</button></div><div class="cfgbody" id="cfgbody"></div><div class="cfgfoot"><a class="btn" href="#/perfil" id="cfggen">⚙ Configurações gerais (Perfil): chaves, IDs, backup, iPad</a></div></aside>`);
+  document.body.appendChild(s); requestAnimationFrame(() => s.classList.add('on'));
+  $('#cfgx', s).onclick = closeTabSettings; $('#cfggen', s).onclick = () => closeTabSettings();
+  renderCfgItems($('#cfgbody', s), (TAB_CFG[tab] || TAB_CFG.busca)());
+}
+window.addEventListener('hashchange', () => { if ($('#tabcfg')) closeTabSettings(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#tabcfg') && !document.querySelector('.modalbg')) closeTabSettings(); });
+
+/* ===================== PERFIL: configurações gerais ===================== */
+async function viewPerfil(v) {
+  const st = D.settings; const gd = gdCfg(); const gem = await gemCfg(); const g = (D.agenda && D.agenda.gcal) || {};
+  const mask = k => k ? k.slice(0, 4) + '•••••' + k.slice(-4) : '';
+  let est = null; try { est = navigator.storage && navigator.storage.estimate ? await navigator.storage.estimate() : null; } catch { }
+  let persisted = null; try { persisted = navigator.storage && navigator.storage.persisted ? await navigator.storage.persisted() : null; } catch { }
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  v.innerHTML = `<h1>Perfil e configurações gerais</h1><p class="sub">Valem para toda a plataforma. As opções de cada aba ficam na engrenagem ⚙ da barra de cima.</p>
+  <div class="cfgnav">${[['pp', 'Perfil e aparência'], ['pf', 'Pasta e Google Drive'], ['pk', 'Chaves e IDs'], ['pb', 'Backup e downloads'], ['pi', 'iPad e este aparelho'], ['pv', 'Leitor em voz'], ['pl', 'Vínculos automáticos'], ['pz', 'Zona de cuidado']].map(([k, t]) => `<a href="#" data-go="${k}">${t}</a>`).join('')}</div>
+  <div class="grid g2 perfilgrid">
+  <div class="card" id="pp"><h3 style="margin-top:0">Perfil e aparência</h3><div class="row"><div class="avatar" style="width:64px;height:64px;font-size:22px;${st.photo ? `background-image:url(${st.photo})` : ''}">${st.photo ? '' : esc((st.name || 'R')[0])}</div><label class="btn sm">Trocar foto<input type="file" id="ph" accept="image/*" style="display:none"></label></div>
+   <label class="f">Nome</label><input type="text" id="pn" value="${esc(st.name)}" style="width:100%">
+   <div class="cfgrow"><span>Cor de destaque</span><input type="color" id="pacc" value="${st.accent}"></div>
+   <label class="cfgrow col"><span>Tamanho da letra da interface <b id="pfsv">${st.fs} px</b></span><input type="range" id="pfs" min="13" max="21" value="${st.fs}"></label>
+   <label class="cfgrow col"><span>Tamanho da letra dos documentos <b id="pdfsv">${st.docfs} px</b></span><input type="range" id="pdfs" min="12" max="26" value="${st.docfs}"></label>
+   <label class="cfgrow"><span>Modo noturno</span><input type="checkbox" class="sw" id="pdark" ${st.dark ? 'checked' : ''}></label>
+   <label class="cfgrow"><span>Menu lateral sempre aberto</span><input type="checkbox" class="sw" id="pside" ${st.sideOpen ? 'checked' : ''}></label></div>
+  <div class="card" id="pf"><h3 style="margin-top:0">Pasta de estudos e Google Drive</h3><p class="small">${FS.mode ? `Conectada: <b>${esc(FS.rootName)}</b> (${FS.mode === 'gdrive' ? 'Google Drive' : FS.mode === 'handle' ? (FS.canWrite ? 'pasta do computador, leitura e gravação' : 'somente leitura') : 'somente leitura (seleção)'}) · ${CAT.length} materiais` : 'Nenhuma pasta conectada neste aparelho.'}</p>
+   <div class="row"><button class="btn" id="prs">🔄 Atualizar lista</button><button class="btn" id="pch">📁 Trocar / reconectar pasta</button><button class="btn" id="pgd">☁️ Conectar pelo Google Drive</button></div>
+   <label class="cfgrow"><span>Guardar cópia dos arquivos já abertos (mais rápido e sem internet)</span><input type="checkbox" class="sw" id="pgc" ${st.gdCache !== false ? 'checked' : ''}></label>
+   <label class="cfgrow"><span>Avisar quando houver arquivos novos na pasta</span><input type="checkbox" class="sw" id="pnn" ${st.notifyNew !== false ? 'checked' : ''}></label></div>
+  <div class="card" id="pk"><h3 style="margin-top:0">Chaves e IDs</h3><p class="small muted" style="text-align:justify">Ficam guardados só neste navegador: não vão para o backup da pasta nem para o GitHub. No iPad, informe uma vez em cada navegador (o Safari e o atalho da Tela de Início guardam separado).</p>
+   <label class="f">ID do cliente OAuth do Google (Drive e Google Agenda)</label><div class="row"><input type="text" id="kcid" style="flex:1" value="${esc(gd.clientId || '')}" placeholder="123…apps.googleusercontent.com"><button class="btn sm" id="kcidS">Salvar</button></div>
+   <p class="small muted">Origem autorizada no Google Cloud: ${esc(location.origin === 'null' || location.protocol === 'file:' ? 'https://robsonchiavon1984-coder.github.io' : location.origin)} · APIs: Google Drive e Google Calendar.</p>
+   <label class="f">Chave da API do Gemini (assistente, cronogramas com IA, mapas e editais)</label><div class="row"><input type="password" id="kgem" style="flex:1" value="${esc(gem.key || '')}" placeholder="AIza…" autocomplete="off"><button class="btn sm" id="kgemS">Salvar e testar</button><button class="btn sm" id="kgemM">Modelo…</button></div><div class="small muted" id="kgemMsg">${gem.key ? 'Configurada (' + mask(gem.key) + ')' + (gem.models?.length ? ' · ' + gem.models.length + ' modelos' : '') : 'Não configurada. Crie em aistudio.google.com/apikey.'}</div>
+   <label class="f">Base de julgados — chave da API do Claude (Anthropic)</label><div class="row"><input type="password" id="kcl" style="flex:1" placeholder="carregando…" autocomplete="off"><button class="btn sm" id="kclS">Salvar</button></div>
+   <label class="cfgrow"><span>Provedor de IA da base de julgados</span><select id="kprov"><option value="claude">Claude (Anthropic)</option><option value="gemini">Gemini (Google)</option></select></label>
+   <div class="row"><button class="btn sm" id="kjx">⚙ Mais opções da base de julgados</button><a class="btn sm" href="#/cronograma/gcal">📆 Google Agenda${g.on ? ' (ligado)' : ''}</a></div></div>
+  <div class="card" id="pb"><h3 style="margin-top:0">Backup e downloads</h3><p class="small muted">Grifos, notas, progresso, cronogramas, tarefas, flashcards, questões, simulados e textos editados. ${FS.writable() ? 'Salvos automaticamente em JUSCONC/_plataforma (sincroniza pelo Google Drive com o iPad).' : ''} ${st.lastBackup ? 'Último salvamento na pasta: ' + fmtDT(st.lastBackup) + '.' : ''}</p>
+   <label class="cfgrow"><span>Salvar automaticamente na pasta</span><input type="checkbox" class="sw" id="pab" ${st.autoBackup ? 'checked' : ''}></label>
+   <div class="row" style="margin-top:6px"><button class="btn" id="pbk">⬇ Baixar backup completo</button><label class="btn">⬆ Restaurar backup<input type="file" id="prest" accept=".json" style="display:none"></label><button class="btn" id="pnow" ${FS.writable() ? '' : 'disabled'}>💾 Salvar na pasta agora</button></div>
+   <h4 class="cfgh">Downloads</h4><div class="row"><button class="btn" id="dlApp">⬇ Baixar a plataforma (arquivo .html)</button><button class="btn" id="dlIcs">⬇ Metas em .ics (agenda)</button><button class="btn" id="dlRx">⬇ Personalizações do Radar</button><button class="btn" id="dlJx">⬇ Base de julgados</button></div>
+   <p class="small muted">O arquivo .html funciona sem internet no computador (aberto da pasta). Para o iPad, use o endereço do GitHub Pages.</p></div>
+  <div class="card" id="pi"><h3 style="margin-top:0">iPad e este aparelho</h3>
+   <p class="small">${isIOS ? (standalone ? 'Aberta pela Tela de Início (tela cheia). ✓' : 'Aberta no navegador. Para usar em tela cheia, no Safari toque em Compartilhar → Adicionar à Tela de Início.') : 'Computador.'} ${est ? `Espaço usado pela plataforma neste aparelho: <b>${fmtBytes(est.usage || 0)}</b>${est.quota ? ' de ' + fmtBytes(est.quota) + ' disponíveis' : ''}.` : ''}</p>
+   <label class="cfgrow"><span>Pedir ao navegador para não apagar os dados deste aparelho${persisted ? ' — já protegido ✓' : ''}</span><button class="btn sm" id="ppers" ${persisted ? 'disabled' : ''}>Proteger</button></label>
+   <label class="cfgrow"><span>Apple Pencil: só a caneta desenha (o dedo rola a página)</span><input type="checkbox" class="sw" id="ppen" ${penOnly() ? 'checked' : ''}></label>
+   <label class="cfgrow"><span>Barra de ferramentas completa nos PDFs e documentos</span><input type="checkbox" class="sw" id="ptb" ${st.tbFull ? 'checked' : ''}></label>
+   <p class="small muted" style="text-align:justify">No iPad, o Safari pode apagar dados de sites pouco usados. Com a pasta conectada pelo Google Drive, seus dados ficam também em JUSCONC/_plataforma e voltam sozinhos; o Safari e o atalho da Tela de Início guardam dados separados, então conecte o Drive em cada um.</p></div>
+  <div class="card" id="pv"><h3 style="margin-top:0">Leitor em voz</h3><p class="small muted">Voz, velocidade e dicionário de pronúncia (art. → artigo, STF, CPC…).</p>
+   <label class="cfgrow"><span>Pular o que está entre parênteses</span><input type="checkbox" class="sw" id="ppar" ${st.tts?.skipParen ? 'checked' : ''}></label><button class="btn" id="ptts">⚙ Ajustes do leitor</button></div>
+  <div id="pl"></div>
+  <div class="card" id="pz"><h3 style="margin-top:0">Zona de cuidado</h3><button class="btn danger" id="pwipe">Apagar todos os dados deste navegador</button><p class="small muted">Não apaga os arquivos da pasta nem o backup em _plataforma.</p></div></div>`;
+  const ap = () => applySettings();
+  $('#pn').onchange = e => { st.name = e.target.value.trim() || 'Robson'; save('settings'); ap(); };
+  $('#pacc').oninput = e => { st.accent = e.target.value; save('settings'); ap(); };
+  $('#pfs').oninput = e => { st.fs = +e.target.value; $('#pfsv').textContent = st.fs + ' px'; save('settings'); ap(); };
+  $('#pdfs').oninput = e => { st.docfs = +e.target.value; $('#pdfsv').textContent = st.docfs + ' px'; save('settings'); ap(); };
+  $('#pdark').onchange = e => { st.dark = e.target.checked; save('settings'); ap(); };
+  $('#pside').onchange = e => { st.sideOpen = e.target.checked; save('settings'); $('#side').classList.toggle('col', !st.sideOpen); if ($('#sideToggle')) $('#sideToggle').checked = st.sideOpen; };
+  $('#ph').onchange = e => { const f = e.target.files[0]; if (!f) return; const img = new Image(); img.onload = () => { const cv = document.createElement('canvas'); const s = 160; cv.width = cv.height = s; const k = Math.max(s / img.width, s / img.height); cv.getContext('2d').drawImage(img, (s - img.width * k) / 2, (s - img.height * k) / 2, img.width * k, img.height * k); st.photo = cv.toDataURL('image/jpeg', .85); save('settings'); ap(); addXp('profile'); route(); }; img.src = URL.createObjectURL(f); };
+  $('#prs').onclick = () => rescan(); $('#pgd').onclick = gdSettingsDialog; $('#pch').onclick = () => { FS.mode = null; route(); };
+  $('#pgc').onchange = e => { st.gdCache = e.target.checked; save('settings'); };
+  $('#pnn').onchange = e => { st.notifyNew = e.target.checked; save('settings'); };
+  $('#kcidS').onclick = () => { gd.clientId = $('#kcid').value.trim(); GD.tc = null; GC.tc = null; save('settings'); toast(gd.clientId ? 'ID do cliente salvo' : 'ID do cliente apagado'); };
+  $('#kgemS').onclick = async () => { gem.key = $('#kgem').value.trim(); await gemSave(); $('#kgemMsg').textContent = 'Testando…'; const ok = gem.key ? await gemRefreshModels(true) : false; $('#kgemMsg').textContent = !gem.key ? 'Chave apagada.' : ok ? `Funcionando · ${gem.models.length} modelos disponíveis.` : 'A chave não funcionou: confira se foi copiada inteira.'; };
+  $('#kgemM').onclick = () => gemSettings();
+  JX.cfg().then(c => { $('#kcl').value = c.claudeKey || ''; $('#kcl').placeholder = 'sk-ant-…'; $('#kprov').value = c.provider || 'claude'; }).catch(() => { $('#kcl').placeholder = 'base de julgados indisponível'; });
+  $('#kclS').onclick = async () => { await JX.setCfg({ claudeKey: $('#kcl').value.trim() }); toast('Chave do Claude salva'); };
+  $('#kprov').onchange = async e => { await JX.setCfg({ provider: e.target.value }); toast('Provedor salvo'); };
+  $('#kjx').onclick = () => JX.settings();
+  $('#pab').onchange = e => { st.autoBackup = e.target.checked; save('settings'); };
+  $('#pbk').onclick = async () => { const d = await exportAll(true); download(new Blob([JSON.stringify(d)], { type: 'application/json' }), 'backup_plataforma_' + today() + '.json'); };
+  $('#prest').onchange = async e => { try { const sk = toastSticky('Lendo o backup…'); const o = JSON.parse(await e.target.files[0].text()); sk.remove(); if (!await confirmBox('Restaurar este backup? Os dados atuais deste navegador serão substituídos.', 'Restaurar', true)) return; await importAll(o); await loadData(); if (D.catalog?.files?.length) buildCatalog(D.catalog.files); await loadLaws(); applySettings(); updateTopChips(); toast('Backup restaurado'); route(); } catch (er) { toast('Erro: ' + er.message); } };
+  $('#pnow').onclick = async () => { try { await doBackup(true); toast('Dados salvos na pasta'); } catch (er) { toast('Erro: ' + er.message); } };
+  $('#dlApp').onclick = async () => { try { if (location.protocol === 'file:') throw new Error('Você já está usando o arquivo .html deste computador.'); const r = await fetch(location.href.split('#')[0], { cache: 'no-store' }); if (!r.ok) throw new Error('HTTP ' + r.status); download(await r.blob(), 'Plataforma de Estudos.html'); } catch (er) { toast(er.message); } };
+  $('#dlIcs').onclick = () => { const n = gcIcs(); toast(n + ' eventos no arquivo'); };
+  $('#dlRx').onclick = () => RX.openSettings();
+  $('#dlJx').onclick = () => JX.settings();
+  $('#ppers').onclick = async () => { try { const ok = await navigator.storage.persist(); toast(ok ? 'Dados protegidos neste aparelho' : 'O navegador não permitiu agora (no iPad costuma permitir com a plataforma na Tela de Início)'); route(); } catch { toast('Este navegador não oferece essa proteção'); } };
+  $('#ppen').onchange = e => { st.penOnly = e.target.checked; save('settings'); };
+  $('#ptb').onchange = e => { st.tbFull = e.target.checked; save('settings'); };
+  $('#ppar').onchange = e => TTS.setParen(e.target.checked);
+  $('#ptts').onclick = ttsSettings;
+  $('#pwipe').onclick = async () => { if (await confirmBox('Apagar TODOS os dados deste navegador (progresso, grifos, cronograma, flashcards…)? Faça um backup antes.', 'Apagar tudo', true)) { for (const s of ['kv', 'docs', 'files', 'cache']) await DB.clear(s); location.reload(); } };
+  $('.cfgnav', v).onclick = e => { const a = e.target.closest('[data-go]'); if (!a) return; e.preventDefault(); $('#' + a.dataset.go, v)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+  alkCard($('#pl', v));
 }
 
 </script>

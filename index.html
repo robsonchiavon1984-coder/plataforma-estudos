@@ -718,6 +718,41 @@ input.sw:checked{background:var(--acc)}input.sw:checked::after{left:21px}
 .hojev .gcmini{padding:10px 14px!important}
 .hojev .cd1{margin-top:4px}
 .hwarn{font-size:12.5px;color:var(--danger);background:color-mix(in srgb,var(--danger) 8%,transparent);border-radius:8px;padding:6px 10px;margin:2px 0 4px}.hwarn a{color:inherit;font-weight:600}
+/* ===== Mapas mentais ===== */
+.mmhead{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}.mmhead #mmq{width:min(260px,100%)}
+.mmwrap{display:grid;grid-template-columns:240px minmax(0,1fr);gap:18px;align-items:start}
+@media (max-width:900px){.mmwrap{grid-template-columns:1fr}.mmtree{max-height:none}}
+.mmtree{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:8px;position:sticky;top:8px;max-height:calc(100vh - 140px);overflow:auto}
+.mmti{display:flex;align-items:center;gap:6px;padding:7px 9px;border-radius:9px;cursor:pointer;font-size:13.5px}
+.mmti span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mmti b{font-size:11.5px;color:var(--muted);font-weight:600}
+.mmti.ramo{font-weight:600}.mmti.ass{padding-left:22px;font-size:13px}
+.mmti:hover{background:var(--panel2)}.mmti.on{background:var(--accsoft);color:var(--acc)}.mmti.drop{outline:2px dashed var(--acc);background:var(--accsoft)}
+.mmtm{border:0;background:transparent;color:var(--muted);cursor:pointer;opacity:0;font-size:12px;padding:0 3px}.mmti:hover .mmtm,.mmti.on .mmtm{opacity:1}
+@media (pointer:coarse){.mmtm{opacity:.7}}
+.mmgrp{margin-bottom:18px}.mmgh{font-size:14px;margin:4px 2px 8px}
+.mmcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
+.mmcard{position:relative;background:var(--panel);border:1px solid var(--line);border-left:4px solid #f08a4b;border-radius:12px;padding:11px 36px 11px 13px;cursor:grab}
+.mmcard:hover{border-color:color-mix(in srgb,#f08a4b 60%,var(--line))}
+.mmct{display:block;font-weight:600;color:var(--ink);text-decoration:none;margin-bottom:4px;line-height:1.3}.mmct:hover{color:var(--acc)}
+.mmcard .mmmore{position:absolute;top:6px;right:4px}
+.mmjob{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin-bottom:10px}
+.mmjob .prog{flex:1 1 120px;height:5px}.mmjob.end{opacity:.85}
+.mmchip{position:fixed;left:14px;bottom:14px;z-index:900;background:var(--panel);border:1px solid var(--line);box-shadow:0 6px 20px rgba(0,0,0,.15);border-radius:20px;padding:7px 14px;font-size:13px;color:var(--ink);text-decoration:none}
+.toast.mmdone{display:flex;align-items:center;gap:8px}
+.mmed{display:flex;flex-direction:column;height:calc(100dvh - 92px);min-height:420px}
+.mmbar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding-bottom:8px}.mmbar>.spacer{display:none}
+.mmtt{display:flex;flex-direction:column;min-width:0;flex:1 1 220px}.mmtt .small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mmtt b{font-size:16px;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mmtt a{color:var(--muted)}
+.mmzoom{display:inline-flex;gap:2px}.mmzoom #mmZf{min-width:54px}
+.mmtools{display:flex;align-items:center;gap:5px;flex-wrap:wrap;padding:6px 8px;background:var(--panel);border:1px solid var(--line);border-radius:12px;margin-bottom:8px;min-height:42px}
+.mmtools .mmsep{width:1px;height:20px;background:var(--line);margin:0 3px}
+.mmcanvas{flex:1;min-height:0;overflow:auto;background:#fff;border:1px solid var(--line);border-radius:14px;touch-action:pan-x pan-y;-webkit-overflow-scrolling:touch}
+.mmcanvas svg{display:block}.mmcanvas .mmn{cursor:pointer}
+.mmfmt{gap:5px;margin-bottom:6px;flex-wrap:wrap}
+.mmparts{max-height:46vh;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:4px 10px}.mmparts label{padding:5px 0;border-bottom:1px solid var(--line);gap:8px;font-size:13.5px}.mmparts label:last-child{border-bottom:0}
+.mmopts{display:flex;flex-direction:column;gap:10px;margin:8px 0}.mmopts label{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.mmq{margin:6px 0 10px;padding:8px 12px;border-left:3px solid var(--line);color:var(--muted);font-size:13px;max-height:120px;overflow:auto}
+.mmnew{display:grid;gap:8px}.mmsrc{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:10px 14px;cursor:pointer;color:var(--ink)}
+.mmsrc span{font-size:12.5px;color:var(--muted)}.mmsrc:hover{border-color:var(--acc)}
 </style></head>
 <body><div style="padding:40px;font-family:sans-serif">Carregando a plataforma…</div>
 <script>/**
@@ -868,10 +903,11 @@ const DB = {
 };
 
 /* ===================== Dados (seções salvas em kv) ===================== */
-const SECTIONS = ['settings', 'progress', 'xp', 'cards', 'decks', 'questions', 'qans', 'sims', 'crono', 'notes', 'userlaws', 'lawprog', 'meta', 'notifs', 'catalog', 'comments', 'links', 'agenda'];
+const SECTIONS = ['settings', 'progress', 'xp', 'cards', 'decks', 'questions', 'qans', 'sims', 'crono', 'notes', 'userlaws', 'lawprog', 'meta', 'notifs', 'catalog', 'comments', 'links', 'agenda', 'mindmaps'];
 const D = {};
 const DEFAULTS = {
   settings: () => ({ name: 'Robson', photo: '', dark: false, sideOpen: true, goal: 30, accent: '#5f9e1d', fs: 15, docfs: 17, autoBackup: true, lastVisit: null, tts: { rate: 1.1, voice: '', dict: '' }, collections: {}, lastOpen: null, pdfTheme: 'normal', created: Date.now() }),
+  mindmaps: () => ({ list: {} }),
   progress: () => ({}), xp: () => ({ events: [], protectors: 0, usedProtect: [], badges: {}, missionsDone: {} }), cards: () => ({}), decks: () => ({}),
   questions: () => ({}), qans: () => ({}), sims: () => ({ defs: {}, attempts: {} }), crono: () => ({ active: null, list: {} }), notes: () => ({}),
   userlaws: () => ({}), lawprog: () => ({}), meta: () => ({ pages: {} }), notifs: () => ({ items: [], seen: 0 }), catalog: () => ({ files: [], scanned: 0, root: '' }), comments: () => ({}), links: () => ({ items: [] }), agenda: () => ({ todos: [], exams: [], scratch: '', imported: {}, rxHide: [] })
@@ -1227,7 +1263,7 @@ async function checkFolderBackup() {
 const NAV = [
   ['hoje', '🏠', 'Hoje'], ['biblioteca', '🎓', 'Cursos e materiais'], ['leis', '⚖️', 'Legislação'], ['juris', '🏛️', 'Jurisprudência'], ['radar', '📡', 'Radar de editais'],
   ['questoes', '✍️', 'Questões'], ['caderno', '❌', 'Caderno de erros'], ['simulados', '📝', 'Simulados'], ['conquistas', '🏅', 'Conquistas'], ['perfil', '👤', 'Perfil e ajustes'],
-  '-', ['cronograma', '📅', 'Cronograma'], ['flashcards', '🃏', 'Flashcards'], ['notas', '✎', 'Minhas anotações'], ['marcacoes', '🖍️', 'Marcações']
+  '-', ['cronograma', '📅', 'Cronograma'], ['flashcards', '🃏', 'Flashcards'], ['mapas', '🧠', 'Mapas mentais'], ['notas', '✎', 'Minhas anotações'], ['marcacoes', '🖍️', 'Marcações']
 ];
 let viewCleanup = null;
 function shell() {
@@ -1321,9 +1357,9 @@ function route() {
   if (r !== 'busca' && $('#gsearch') && document.activeElement !== $('#gsearch')) $('#gsearch').value = '';
   const old = $('#view'); const v = document.createElement('section'); v.id = 'view'; v.className = 'view'; old.replaceWith(v);
   const hasData = CAT.length || D.xp.events.length || Object.keys(D.cards).length || Object.keys(D.questions).length;
-  if (r === 'conectar' || (!FS.mode && FS.handle && !['perfil', 'conquistas', 'flashcards', 'questoes', 'notas', 'nota', 'cronograma', 'marcacoes', 'caderno', 'busca', 'video'].includes(r)) || (!FS.mode && !CAT.length && (['biblioteca', 'col', 'ler', 'leis'].includes(r) || (r === 'juris' && arg === 'pdfs') || (!hasData && r === 'hoje')))) { renderConnect(v); return; }
+  if (r === 'conectar' || (!FS.mode && FS.handle && !['perfil', 'conquistas', 'flashcards', 'questoes', 'notas', 'nota', 'cronograma', 'marcacoes', 'caderno', 'busca', 'video', 'mapas'].includes(r)) || (!FS.mode && !CAT.length && (['biblioteca', 'col', 'ler', 'leis'].includes(r) || (r === 'juris' && arg === 'pdfs') || (!hasData && r === 'hoje')))) { renderConnect(v); return; }
   if (!FS.mode && !['ler', 'lei', 'nota', 'simulado'].includes(r)) v.appendChild(el(`<div class="banner warn noprint">${CAT.length ? 'Pasta de estudos não conectada neste aparelho: seus dados (progresso, grifos, cronograma, flashcards, questões) estão aqui, e cada arquivo abre escolhendo-o no Google Drive na primeira vez.' : 'Nenhuma pasta conectada neste aparelho: cronogramas, questões, flashcards e anotações funcionam normalmente; para ver os materiais e as leis, conecte a pasta JUSCONC (ou restaure um backup completo em Perfil).'} <a href="#/conectar">Conectar a pasta</a></div>`));
-  const map = { hoje: viewHoje, biblioteca: viewBiblioteca, col: viewCol, ler: viewLer, leis: viewLeis, lei: viewLei, juris: viewJuris, radar: v => RX.mount(v), questoes: viewQuestoes, simulados: viewSimulados, simulado: viewSimulado, flashcards: viewFlashcards, cronograma: viewCronograma, conquistas: viewConquistas, marcacoes: viewMarcacoes, notas: viewNotas, nota: viewNota, perfil: viewPerfil, busca: viewBusca, caderno: viewCaderno, video: viewVideo };
+  const map = { hoje: viewHoje, biblioteca: viewBiblioteca, col: viewCol, ler: viewLer, leis: viewLeis, lei: viewLei, juris: viewJuris, radar: v => RX.mount(v), questoes: viewQuestoes, simulados: viewSimulados, simulado: viewSimulado, flashcards: viewFlashcards, cronograma: viewCronograma, conquistas: viewConquistas, marcacoes: viewMarcacoes, notas: viewNotas, nota: viewNota, perfil: viewPerfil, busca: viewBusca, caderno: viewCaderno, video: viewVideo, mapas: viewMapas };
   const banner = v.firstChild; const res = (map[r] || viewHoje)(v, arg, params);
   if (banner && !v.contains(banner)) { if (res && res.then) res.then(() => v.contains(banner) || v.prepend(banner)); else v.prepend(banner); }
 }
@@ -1643,7 +1679,7 @@ async function openPdfView(v, f, startPage) {
    <div class="grp opt"><span class="gl">Formas</span><button class="tb" data-t="rect" title="Retângulo (R)">▭</button><button class="tb" data-t="ellipse" title="Círculo (O)">◯</button><button class="tb" data-t="arrow" title="Seta (A)">➚</button><button class="tb" data-t="line" title="Linha (L)">╱</button></div>
    <div class="grp"><span class="gl">Escrever</span><button class="tb" data-t="text" title="Texto (T)">T</button><button class="tb" data-t="note" title="Nota (N)">🗒</button><button class="tb" data-t="erase" title="Borracha (E)">⌫</button></div>
    <div class="grp" id="swatches">${COLORS.map(c => `<span class="sw" data-c="${c}" style="background:${c}"></span>`).join('')}<input type="color" id="cpick" title="Outra cor" style="width:26px;height:24px;border:0;padding:0;background:none"><select id="wsel" title="Espessura"><option value="1">fino</option><option value="2" selected>médio</option><option value="4">grosso</option><option value="8">extra</option></select></div>
-   <div class="grp"><button class="tb" data-a="panel" title="Marcações">☰ Marcações</button><button class="tb" data-a="find" title="Buscar no PDF (Ctrl+F)">🔎</button><button class="tb" data-a="tts" title="Ler em voz a partir desta página">🔊</button><button class="tb" data-lkbtn="1" title="Vínculos deste PDF (com leis, julgados, apostilas)">🔗</button>${sideBtn()}</div><div class="grp opt"><button class="tb" data-a="theme" title="Tema de leitura (normal, sépia, noturno)">🌓</button><button class="tb" data-a="totext" title="Converter em texto editável (mudar cores de todo o texto, editar)">✎ Texto editável</button><button class="tb" data-a="dlann" title="Baixar PDF com minhas anotações">⬇ PDF anotado</button></div><div class="grp"><button class="tb ${D.settings.penOnly !== false ? 'on' : ''}" data-a="penonly" title="Caneta desenha e o dedo rola a página (iPad/tablet)">✋ Dedo rola</button><button class="tb" data-a="more" title="Mostrar/ocultar mais ferramentas">⋯ Mais</button><button class="tb" data-a="focus" title="Modo foco: só o PDF na tela">⛶ Foco</button></div>
+   <div class="grp"><button class="tb" data-a="panel" title="Marcações">☰ Marcações</button><button class="tb" data-a="find" title="Buscar no PDF (Ctrl+F)">🔎</button><button class="tb" data-a="tts" title="Ler em voz a partir desta página">🔊</button><button class="tb" data-lkbtn="1" title="Vínculos deste PDF (com leis, julgados, apostilas)">🔗</button><button class="tb" data-mmbtn="1" title="Mapa mental com IA (trecho, páginas ou PDF inteiro)">🧠</button>${sideBtn()}</div><div class="grp opt"><button class="tb" data-a="theme" title="Tema de leitura (normal, sépia, noturno)">🌓</button><button class="tb" data-a="totext" title="Converter em texto editável (mudar cores de todo o texto, editar)">✎ Texto editável</button><button class="tb" data-a="dlann" title="Baixar PDF com minhas anotações">⬇ PDF anotado</button></div><div class="grp"><button class="tb ${D.settings.penOnly !== false ? 'on' : ''}" data-a="penonly" title="Caneta desenha e o dedo rola a página (iPad/tablet)">✋ Dedo rola</button><button class="tb" data-a="more" title="Mostrar/ocultar mais ferramentas">⋯ Mais</button><button class="tb" data-a="focus" title="Modo foco: só o PDF na tela">⛶ Foco</button></div>
   </div>
   <div class="rbody"><div class="pages read" id="pages" tabindex="0"></div><div class="rside hide" id="pside"></div></div>`;
   bindMatHeader(v, f);
@@ -1862,7 +1898,7 @@ function pdfMouseUp(e) {
     if (['hl', 'ul', 'st'].includes(P.tool)) { createTextMarks(P.tool, s, P.color); getSelection().removeAllRanges(); return; }
     if (P.tool === 'read') {
       closePopups(); const r = getSelection().getRangeAt(0).getBoundingClientRect();
-      const p = el(`<div class="popup"><span class="small muted" style="padding:0 4px">Grifar:</span>${COLORS.slice(0, 7).map(c => `<span class="sw" data-c="${c}" style="background:${c}"></span>`).join('')}<button class="btn sm" data-p="ul">U̲</button><button class="btn sm" data-p="st">S̶</button><button class="btn sm" data-p="note">🗒 Nota</button><button class="btn sm" data-p="link" title="Vincular este trecho a um artigo de lei, julgado, PDF ou apostila">🔗 Vincular</button><button class="btn sm" data-p="tts">🔊 Ler</button><button class="btn sm" data-websel="1" title="Pesquisar este trecho na internet, ao lado">🌐</button><button class="btn sm" data-p="fc">🃏 Flashcard</button><button class="btn sm" data-p="q">✍️ Questão</button><button class="btn sm" data-p="ai">🤖 IA</button><button class="btn sm" data-p="copy">⧉</button></div>`);
+      const p = el(`<div class="popup"><span class="small muted" style="padding:0 4px">Grifar:</span>${COLORS.slice(0, 7).map(c => `<span class="sw" data-c="${c}" style="background:${c}"></span>`).join('')}<button class="btn sm" data-p="ul">U̲</button><button class="btn sm" data-p="st">S̶</button><button class="btn sm" data-p="note">🗒 Nota</button><button class="btn sm" data-p="link" title="Vincular este trecho a um artigo de lei, julgado, PDF ou apostila">🔗 Vincular</button><button class="btn sm" data-p="mm" title="Mapa mental deste trecho, com IA">🧠 Mapa</button><button class="btn sm" data-p="tts">🔊 Ler</button><button class="btn sm" data-websel="1" title="Pesquisar este trecho na internet, ao lado">🌐</button><button class="btn sm" data-p="fc">🃏 Flashcard</button><button class="btn sm" data-p="q">✍️ Questão</button><button class="btn sm" data-p="ai">🤖 IA</button><button class="btn sm" data-p="copy">⧉</button></div>`);
       document.body.appendChild(p); p.style.left = clamp(r.left, 8, innerWidth - 450) + 'px'; p.style.top = clamp(r.bottom + 8, 8, innerHeight - 90) + 'px';
       p.onmousedown = ev => ev.preventDefault();
       p.onclick = async ev => {
@@ -1873,6 +1909,7 @@ function pdfMouseUp(e) {
           if (k === 'ul' || k === 'st') createTextMarks(k, cur, P.color === '#ffeb3b' ? '#d32f2f' : P.color);
           if (k === 'note') { const t = await promptBox('Nota sobre o trecho', '', { multiline: true, label: '“' + cur.text.slice(0, 140) + '”' }); if (t) { createTextMarks('hl', cur, '#ffb74d'); const pg = +Object.keys(cur.by)[0]; const r0 = cur.by[pg][0]; addAnn({ type: 'note', page: pg, x: Math.max(8, r0[0] - 10), y: r0[1] + 4, text: t + '\n— sobre: ' + cur.text.slice(0, 200), color: '#ffeb3b' }); } }
           if (k === 'link') { p.remove(); getSelection().removeAllRanges(); LK.act(lkPdfEp(cur)); return; }
+          if (k === 'mm') { const pg = +Object.keys(cur.by)[0]; p.remove(); getSelection().removeAllRanges(); mmGenText(fixSpaced(cur.text), { t: 'pdf', path: P.f.path, label: P.f.name.replace(/\.pdf$/i, '') + ', p. ' + pg, page: pg }); return; }
           if (k === 'tts') TTS.speakPlain(fixSpaced(cur.text), 'Seleção');
           if (k === 'fc') newCardDialog({ front: fixSpaced(cur.text), src: P.f.name + ', p. ' + Object.keys(cur.by)[0] });
           if (k === 'q') location.hash = '#/questoes/criar?enun=' + encodeURIComponent(fixSpaced(cur.text).slice(0, 3000)) + '&disc=' + encodeURIComponent(P.f.disc || '');
@@ -2036,7 +2073,7 @@ async function openDocView(v, o, params = {}) {
    <div class="grp"><span class="gl">Destaque</span>${HCOL.map(c => `<span class="sw" data-hc="${c}" style="background:${c}" title="Marca-texto"></span>`).join('')}<input type="color" id="hcpick" title="Outra cor de destaque" value="#fff176" style="width:24px;height:22px;border:0;padding:0;background:none"><button class="tb" data-hc="transparent" title="Remover destaque">✕</button></div>
    <div class="grp opt"><button class="tb" data-c="justifyLeft" title="Esquerda">⇤</button><button class="tb" data-c="justifyCenter" title="Centro">↔</button><button class="tb" data-c="justifyRight" title="Direita">⇥</button><button class="tb" data-c="justifyFull" title="Justificado">☰</button><button class="tb" data-c="insertUnorderedList" title="Lista">•</button><button class="tb" data-c="insertOrderedList" title="Lista numerada">1.</button><button class="tb" data-c="indent" title="Aumentar recuo">→</button><button class="tb" data-c="outdent" title="Diminuir recuo">←</button></div>
    <div class="grp opt"><button class="tb" data-x="note" title="Comentário no trecho selecionado">💬</button><button class="tb" data-x="table" title="Inserir tabela">▦</button><button class="tb" data-x="img" title="Inserir imagem">🖼</button><button class="tb" data-x="link" title="Inserir link">🔗</button><button class="tb" data-x="hr" title="Linha horizontal">―</button></div>
-   <div class="grp"><button class="tb" data-x="find" title="Localizar e substituir (Ctrl+F)">🔎</button><button class="tb" data-x="recolor" title="Mudar cores de todo o texto / trocar uma cor por outra">🎨 Cores do texto</button><button class="tb" data-x="tts" title="Ler em voz alta (a partir da seleção ou do início)">🔊</button><button class="tb" data-lkbtn="1" title="Vínculos (com PDFs, julgados, outras leis e apostilas)">🔗</button>${sideBtn()}<button class="tb" data-x="outline" title="Sumário">☰ Sumário</button>${isLaw ? '<button class="tb" data-x="rev" title="Mostrar/ocultar texto revogado (tachado)">⊘ Revogados</button>' : ''}<button class="tb" data-x="zin" title="Aumentar letra">A+</button><button class="tb" data-x="zout" title="Diminuir letra">A−</button></div>
+   <div class="grp"><button class="tb" data-x="find" title="Localizar e substituir (Ctrl+F)">🔎</button><button class="tb" data-x="recolor" title="Mudar cores de todo o texto / trocar uma cor por outra">🎨 Cores do texto</button><button class="tb" data-x="tts" title="Ler em voz alta (a partir da seleção ou do início)">🔊</button><button class="tb" data-lkbtn="1" title="Vínculos (com PDFs, julgados, outras leis e apostilas)">🔗</button><button class="tb" data-mmbtn="1" title="Mapa mental com IA (trecho, capítulo ou lei inteira)">🧠</button>${sideBtn()}<button class="tb" data-x="outline" title="Sumário">☰ Sumário</button>${isLaw ? '<button class="tb" data-x="rev" title="Mostrar/ocultar texto revogado (tachado)">⊘ Revogados</button>' : ''}<button class="tb" data-x="zin" title="Aumentar letra">A+</button><button class="tb" data-x="zout" title="Diminuir letra">A−</button></div>
    <div class="grp opt"><button class="tb" data-x="fc" title="Criar flashcard da seleção">🃏</button><button class="tb" data-x="q" title="Criar questão da seleção">✍️</button><button class="tb" data-x="vers" title="Versões salvas">🕘</button><button class="tb" data-x="export" title="Exportar (Word, HTML, PDF)">⬇ Exportar</button>${(o.type === 'docx' || isLaw || o.type === 'txt') ? '<button class="tb" data-x="restore" title="Voltar ao texto original">⟲ Original</button>' : ''}</div><div class="grp"><button class="tb" data-x="more" title="Mostrar/ocultar mais ferramentas">⋯ Mais</button><button class="tb" data-x="focus" title="Modo foco: só o texto na tela">⛶ Foco</button><span class="small muted" id="savest" style="margin-left:6px"></span></div>
   </div>
   <div class="rbody"><div class="outline ${D.settings.outlineHidden || (innerWidth < 860 && !SPLIT.outlShown) ? 'hide' : ''}" id="outl"></div><div class="docwrap" id="dwrap"><div class="paper ${isLaw ? 'lei' : ''}" id="paper"><p class="muted">Carregando…</p></div></div><div class="rside hide" id="dside"></div></div>`;
@@ -2147,7 +2184,7 @@ function docMouseUp(e) {
     const s = getSelection(); if (!s.rangeCount || s.isCollapsed || !paper.contains(s.anchorNode)) return;
     if (e.target.closest && e.target.closest('.popup,.tbar')) return;
     closePopups(); const r = s.getRangeAt(0).getBoundingClientRect();
-    const p = el(`<div class="popup">${HCOL.map(c => `<span class="sw" data-hc="${c}" style="background:${c}" title="Destacar"></span>`).join('')}<span style="width:6px"></span>${TCOL.slice(1, 6).map(c => `<span class="sw" data-fc="${c}" style="background:${c};border-radius:3px" title="Cor do texto"></span>`).join('')}<button class="btn sm" data-q="b"><b>N</b></button><button class="btn sm" data-q="u"><u>S</u></button><button class="btn sm" data-q="clr" title="Limpar formatação">⌧</button><button class="btn sm" data-q="cmt">💬</button><button class="btn sm" data-q="link" title="Vincular este trecho (o artigo, na lei) a um PDF, julgado, outra lei ou apostila">🔗 Vincular</button><button class="btn sm" data-q="tts">🔊 Ler</button><button class="btn sm" data-websel="1" title="Pesquisar este trecho na internet, ao lado">🌐</button><button class="btn sm" data-q="fc">🃏</button><button class="btn sm" data-q="q">✍️</button><button class="btn sm" data-q="ai" title="Perguntar à IA sobre o trecho">🤖</button></div>`);
+    const p = el(`<div class="popup">${HCOL.map(c => `<span class="sw" data-hc="${c}" style="background:${c}" title="Destacar"></span>`).join('')}<span style="width:6px"></span>${TCOL.slice(1, 6).map(c => `<span class="sw" data-fc="${c}" style="background:${c};border-radius:3px" title="Cor do texto"></span>`).join('')}<button class="btn sm" data-q="b"><b>N</b></button><button class="btn sm" data-q="u"><u>S</u></button><button class="btn sm" data-q="clr" title="Limpar formatação">⌧</button><button class="btn sm" data-q="cmt">💬</button><button class="btn sm" data-q="link" title="Vincular este trecho (o artigo, na lei) a um PDF, julgado, outra lei ou apostila">🔗 Vincular</button><button class="btn sm" data-q="mm" title="Mapa mental deste trecho, com IA">🧠 Mapa</button><button class="btn sm" data-q="tts">🔊 Ler</button><button class="btn sm" data-websel="1" title="Pesquisar este trecho na internet, ao lado">🌐</button><button class="btn sm" data-q="fc">🃏</button><button class="btn sm" data-q="q">✍️</button><button class="btn sm" data-q="ai" title="Perguntar à IA sobre o trecho">🤖</button></div>`);
     document.body.appendChild(p); p.style.left = clamp(r.left, 8, innerWidth - 450) + 'px'; p.style.top = clamp(r.bottom + 8, 8, innerHeight - 90) + 'px';
     p.onmousedown = ev => ev.preventDefault();
     p.onclick = ev => {
@@ -2159,6 +2196,7 @@ function docMouseUp(e) {
         if (k === 'clr') withEditable(() => { document.execCommand('removeFormat'); document.execCommand('hiliteColor', false, 'transparent'); });
         if (k === 'cmt') { p.remove(); docComment(); return; }
         if (k === 'link') { const ep = LK.docEp(s); p.remove(); s.removeAllRanges(); LK.act(ep); return; }
+        if (k === 'mm') { const a = DOC.type === 'lei' ? mmSelArt() : ''; const src = DOC.type === 'lei' ? { t: 'lei', key: DOC.lawKey, label: mmLawName(DOC.title) + (a ? ', art. ' + a : ''), art: a } : { t: 'doc', path: DOC.path || DOC.key, label: DOC.title }; p.remove(); s.removeAllRanges(); mmGenText(txt, src); return; }
         if (k === 'tts') TTS.readElement(paper, DOC.title, s.getRangeAt(0));
         if (k === 'fc') newCardDialog({ front: txt.trim(), src: DOC.title });
         if (k === 'q') location.hash = '#/questoes/criar?enun=' + encodeURIComponent(txt.trim().slice(0, 3000));
@@ -3568,11 +3606,12 @@ Responda sempre em português do Brasil, em prosa clara e didática, com exemplo
 Honestidade acadêmica estrita: nunca invente julgados, números de processos, súmulas, temas ou autores. Se não tiver certeza de uma referência, diga expressamente que precisa ser conferida na fonte oficial.
 Quando houver um TEXTO DE REFERÊNCIA, baseie-se nele e indique os dispositivos (artigos, parágrafos, incisos) ou páginas de onde tirou cada ponto.
 Ao tratar de pegadinhas de prova, explique a distinção entre os institutos.`;
-async function gemCall({ contents, json = false, onDelta, signal, sys = GEM_SYS, temp, tools }) {
+async function gemCall({ contents, json = false, onDelta, signal, sys = GEM_SYS, temp, tools, maxTok }) {
   const c = await gemCfg(); if (!c.key) throw new Error('Configure a chave da API do Gemini (botão ⚙ no assistente).');
   if (!c.models.length || Date.now() - c.modelsAt > 864e5) await gemRefreshModels(true);
   const model = gemResolveModel(c);
   const body = { contents, systemInstruction: { parts: [{ text: sys }] }, generationConfig: { temperature: temp ?? c.temp ?? .4, ...(json ? { responseMimeType: 'application/json' } : {}) } };
+  if (maxTok) { const lim = (c.models.find(x => x.id === model) || {}).outTok; body.generationConfig.maxOutputTokens = lim ? Math.min(maxTok, lim) : Math.min(maxTok, 8192); }
   if (tools) body.tools = tools;
   if (!onDelta) {
     const r = await fetch(`${GAPI}/models/${model}:generateContent?key=${encodeURIComponent(c.key)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal });
@@ -10253,6 +10292,679 @@ TAB_CFG.hoje = () => [
   SX.btn('↺ Voltar ao padrão', async () => { if (!await confirmBox('Voltar a página Hoje ao padrão? Os atalhos fixados continuam.')) return; const L = homeLinks(); D.settings.home = { links: L }; save('settings'); closeTabSettings(); route(); }),
   SX.h('Outros'),
   SX.rng('Meta diária de XP de estudo', 'goal', 10, 150, 5, { fmt: v => v + ' XP', after: () => updateTopChips(), rr: true })
+];
+
+/* ===================== Mapas mentais (IA + editor) ===================== */
+// Mapa: { id, title, ramo, assunto, ord, src:{t,key,path,label,part,pages}, nodes:[nó], jur, created, updated, model }
+// Nó: { id, t (texto com marcação), ch:[nós], c (recolhido), a (artigo da lei de origem), j (jurisprudência acrescentada pela IA), v (conferir), ok (id do julgado na base) }
+// Marcação no texto: **negrito**  ==azul (conceito)==  !!vermelho (negação, exceção)!!  ++verde (dispositivo legal)++
+const MM = { sel: null, scale: 1, hist: [], fut: [], clip: null, jobs: [], filt: { ramo: '', assunto: '', q: '' } };
+const MM_RAMOS = ['Direito Constitucional', 'Direito Administrativo', 'Direito Civil', 'Direito Processual Civil', 'Direito Penal', 'Direito Processual Penal', 'Direito Tributário', 'Direito Financeiro', 'Direito Empresarial', 'Direito do Consumidor', 'Direito da Criança e do Adolescente', 'Direito Ambiental', 'Direito Eleitoral', 'Direito do Trabalho', 'Direito Processual do Trabalho', 'Direito Previdenciário', 'Direito Econômico', 'Direito Internacional', 'Direitos Humanos', 'Direito Notarial e Registral', 'Direito Digital', 'Direito Agrário', 'Direito Urbanístico', 'Filosofia e Sociologia do Direito', 'Humanística', 'Outros'];
+const MM_COL = { b: '#1a56db', r: '#d32f2f', g: '#2e7d32', j: '#6d28d9' };
+const MM_LV = [
+  { fs: 13.5, w: 700, col: '#c2410c', box: ['#fff1e6', '#f08a4b'], px: 12, py: 7, max: 170, rad: 9 },
+  { fs: 12.5, w: 700, col: '#1f2937', box: ['#f3f4f6', '#a3abb5'], px: 10, py: 5, max: 175, rad: 6 },
+  { fs: 12, w: 700, col: '#111827', max: 210 },
+  { fs: 11.5, w: 400, col: '#374151', max: 300 }
+];
+const MM_FONT = 'Inter, "Segoe UI", Helvetica, Arial, sans-serif';
+function mmData() { const d = D.mindmaps = D.mindmaps || { list: {} }; d.list = d.list || {}; return d; }
+function mmList() { return Object.values(mmData().list); }
+function mmLv(d) { return MM_LV[Math.min(d, 3)]; }
+function mmNode(t, ch) { return { id: uid(), t: String(t || ''), ch: ch || [] }; }
+function mmWalk(nodes, fn, d = 0, par = null) { for (const n of nodes || []) { if (fn(n, d, par) === false) return false; if (mmWalk(n.ch, fn, d + 1, n) === false) return false; } }
+function mmFind(map, id) { let r = null; mmWalk(map.nodes, (n, d, p) => { if (n.id === id) { r = { n, d, p, arr: p ? p.ch : map.nodes }; return false; } }); return r; }
+function mmCount(map) { let k = 0; mmWalk(map.nodes, () => { k++; }); return k; }
+function mmPlain(t) { return String(t || '').replace(/\*\*(.+?)\*\*|==(.+?)==|!!(.+?)!!|\+\+(.+?)\+\+/g, (m, a, b, c, d) => a || b || c || d); }
+function mmRamoCanon(r) { const n = norm(r || '').replace(/^direito (d[aoe]s?\s)?/, ''); if (!n) return 'Outros'; const all = [...new Set(MM_RAMOS.concat(mmList().map(m => m.ramo)))]; return all.find(x => norm(x) === norm(r)) || all.find(x => norm(x).replace(/^direito (d[aoe]s?\s)?/, '') === n) || String(r).trim(); }
+
+/* ---- texto: marcação → trechos com estilo; quebra de linha medida ---- */
+function mmRuns(t) {
+  const out = []; const re = /\*\*(.+?)\*\*|==(.+?)==|!!(.+?)!!|\+\+(.+?)\+\+/g; let i = 0, m;
+  t = String(t || '');
+  while ((m = re.exec(t))) { if (m.index > i) out.push({ s: t.slice(i, m.index) }); if (m[1]) out.push({ s: m[1], b: 1 }); else if (m[2]) out.push({ s: m[2], c: MM_COL.b, b: 1 }); else if (m[3]) out.push({ s: m[3], c: MM_COL.r, b: 1 }); else out.push({ s: m[4], c: MM_COL.g }); i = re.lastIndex; }
+  if (i < t.length) out.push({ s: t.slice(i) });
+  // ✔ e ✗ ganham cor própria
+  return out.flatMap(r => r.c ? [r] : r.s.split(/([✔✓✗✘])/).filter(Boolean).map(s => /^[✔✓]$/.test(s) ? { s, c: MM_COL.g, b: 1 } : /^[✗✘]$/.test(s) ? { s, c: MM_COL.r, b: 1 } : { ...r, s }));
+}
+let MM_CTX = null;
+function mmMeasure(s, fs, w) { if (!MM_CTX) MM_CTX = document.createElement('canvas').getContext('2d'); MM_CTX.font = `${w} ${fs}px ${MM_FONT}`; return MM_CTX.measureText(s).width; }
+function mmWrap(t, lv, extra) {
+  const runs = mmRuns(t); const toks = [];
+  for (const r of runs) for (const p of r.s.split(/(\s+)/)) if (p) toks.push({ ...r, s: p });
+  const lines = [[]]; let lw = 0, maxW = 0;
+  for (const tk of toks) {
+    const w = mmMeasure(tk.s, lv.fs, tk.b ? 700 : lv.w);
+    if (/^\s+$/.test(tk.s)) { if (lines[lines.length - 1].length) { lines[lines.length - 1].push(tk); lw += w; } continue; }
+    if (lw + w > lv.max && lines[lines.length - 1].length) { const L = lines[lines.length - 1]; while (L.length && /^\s+$/.test(L[L.length - 1].s)) lw -= mmMeasure(L.pop().s, lv.fs, lv.w); maxW = Math.max(maxW, lw); lines.push([]); lw = 0; }
+    lines[lines.length - 1].push(tk); lw += w;
+  }
+  maxW = Math.max(maxW, lw);
+  return { lines, w: Math.ceil(Math.min(Math.max(maxW, 8), lv.max) + (extra || 0)) };
+}
+/* ---- desenho: árvore da esquerda para a direita, título no topo ---- */
+function mmLayout(map) {
+  const HG = 26, TOP = 58;
+  const size = (n, d) => {
+    const b0 = mmLv(d); const lv = b0.box ? b0 : { ...b0, w: n.ch && n.ch.length ? 700 : 400, col: n.ch && n.ch.length ? '#111827' : '#374151' }; const tag = n.j ? (n.ok ? ' ✓ base' : n.v ? ' ⚠ conferir' : '') : ''; const wr = mmWrap((n.j ? '⚖ ' : '') + n.t + (tag ? ' ' : ''), lv, tag ? mmMeasure(tag, 10, 600) + 4 : 0);
+    const lh = lv.fs * 1.32; n._lv = lv; n._wr = wr; n._tag = tag;
+    n._w = wr.w + (lv.box ? lv.px * 2 : 0) + (n.a ? 16 : 0); n._h = wr.lines.length * lh + (lv.box ? lv.py * 2 : 5);
+    const kids = n.c ? [] : (n.ch || []); const gap = d === 0 ? 10 : d === 1 ? 5 : 2;
+    let kh = 0; kids.forEach((k, i) => { size(k, d + 1); kh += k._sh + (i ? gap : 0); });
+    n._kh = kh; n._gap = gap; n._sh = Math.max(n._h, kh);
+  };
+  const place = (n, d, x, top) => {
+    n._d = d; n._x = x; n._y = top + (n._sh - n._h) / 2;
+    const kids = n.c ? [] : (n.ch || []); let y = top + (n._sh - n._kh) / 2;
+    for (const k of kids) { place(k, d + 1, x + n._w + HG, y); y += k._sh + n._gap; }
+  };
+  let y = TOP; map.nodes.forEach(n => { size(n, 0); place(n, 0, 14, y); y += n._sh + 22; });
+  let W = 0; mmWalk(map.nodes, n => { W = Math.max(W, n._x + n._w + (n.c && n.ch.length ? 30 : 0)); });
+  return { W: Math.max(W + 20, 420), H: y + 10, HG };
+}
+function mmAnchor(n, side) { const box = !!n._lv.box; const y = box ? n._y + n._h / 2 : n._y + n._h; return side === 'out' ? [n._x + n._w, y] : [n._x, y]; }
+function mmSvg(map, opt = {}) {
+  const L = mmLayout(map); const X = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  let lines = '', nodes = '';
+  const title = String(map.title || '').toUpperCase();
+  const tfs = Math.min(19, Math.max(13, (L.W - 40) / Math.max(10, title.length) * 1.7));
+  let head = `<text x="${L.W / 2}" y="34" text-anchor="middle" font-family='${MM_FONT}' font-size="${tfs}" font-weight="800" fill="#e8590c" letter-spacing=".3">${X(title)}</text>`;
+  mmWalk(map.nodes, (n, d) => {
+    const lv = n._lv; const lh = lv.fs * 1.32; const sel = opt.sel === n.id;
+    const kids = n.c ? [] : n.ch;
+    if (kids.length) {
+      const [ex, ey] = mmAnchor(n, 'out'); const mx = ex + L.HG / 2;
+      for (const k of kids) { const [cx, cy] = mmAnchor(k, 'in'); const r = Math.min(6, Math.abs(cy - ey) / 2); const dir = cy > ey ? 1 : -1;
+        lines += Math.abs(cy - ey) < 1 ? `<path d="M${ex} ${ey}H${cx}"/>` : `<path d="M${ex} ${ey}H${mx - r}Q${mx} ${ey} ${mx} ${ey + dir * r}V${cy - dir * r}Q${mx} ${cy} ${mx + r} ${cy}H${cx}"/>`; }
+    }
+    let g = `<g class="mmn" data-n="${n.id}">`;
+    if (sel) g += `<rect x="${n._x - 4}" y="${n._y - 3}" width="${n._w + 8}" height="${n._h + 6}" rx="8" fill="rgba(95,158,29,.12)" stroke="#5f9e1d" stroke-width="1.5" stroke-dasharray="4 3"/>`;
+    if (lv.box) g += `<rect x="${n._x}" y="${n._y}" width="${n._w}" height="${n._h}" rx="${lv.rad}" fill="${lv.box[0]}" stroke="${n.j ? MM_COL.j : lv.box[1]}" stroke-width="1.3"/>`;
+    else g += `<rect x="${n._x}" y="${n._y}" width="${n._w}" height="${n._h}" fill="transparent"/><path d="M${n._x} ${n._y + n._h}H${n._x + n._w}" stroke="${n.j ? MM_COL.j : '#b9c0c8'}" stroke-width="1.1"${n.j ? ' stroke-dasharray="3 2"' : ''}/>`;
+    const tx = n._x + (lv.box ? lv.px : 0); let ty = n._y + (lv.box ? lv.py : 1) + lv.fs;
+    n._wr.lines.forEach(line => {
+      let ts = ''; for (const r of line) ts += `<tspan${r.b ? ' font-weight="700"' : ''}${r.c ? ` fill="${r.c}"` : ''}>${X(r.s)}</tspan>`;
+      g += `<text x="${tx}" y="${ty}" font-family='${MM_FONT}' font-size="${lv.fs}" font-weight="${lv.w}" fill="${n.j ? MM_COL.j : lv.col}" xml:space="preserve">${ts}</text>`; ty += lh;
+    });
+    if (n._tag) { const last = n._wr.lines[n._wr.lines.length - 1]; let lw = 0; for (const r of last) lw += mmMeasure(r.s, lv.fs, r.b ? 700 : lv.w); g += `<text x="${tx + lw + 4}" y="${ty - lh}" font-family='${MM_FONT}' font-size="10" font-weight="600" fill="${n.ok ? MM_COL.g : '#b45309'}"${n.ok ? ` data-jok="${n.id}" style="cursor:pointer"` : ''}>${X(n._tag.trim())}</text>`; }
+    if (n.a) g += `<text x="${n._x + n._w - 13}" y="${n._y + (lv.box ? n._h / 2 + 4 : n._h - 4)}" font-size="11" fill="#2e7d32" data-art="${n.id}" style="cursor:pointer">§</text>`;
+    if (n.c && n.ch.length) { const [ex, ey] = mmAnchor(n, 'out'); g += `<g data-tog="${n.id}" style="cursor:pointer"><circle cx="${ex + 11}" cy="${ey}" r="9" fill="#fff" stroke="#9ca3af"/><text x="${ex + 11}" y="${ey + 3.5}" text-anchor="middle" font-size="9.5" font-weight="700" fill="#4b5563" font-family='${MM_FONT}'>${n.ch.length}</text></g>`; }
+    g += '</g>'; nodes += g;
+  });
+  const s = opt.scale || 1;
+  return { svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.round(L.W * s)}" height="${Math.round(L.H * s)}" viewBox="0 0 ${L.W} ${L.H}" class="mmsvg">${opt.bg ? `<rect width="${L.W}" height="${L.H}" fill="#fff"/>` : ''}${head}<g fill="none" stroke="#aeb6bf" stroke-width="1.2">${lines}</g>${nodes}</svg>`, W: L.W, H: L.H };
+}
+
+/* ---- aba ---- */
+function viewMapas(v, arg) {
+  if (arg && arg.startsWith('m/')) return mmEditor(v, arg.slice(2));
+  const all = mmList(); const f = MM.filt;
+  const tree = {}; for (const m of all) { const r = m.ramo || 'Outros', a = m.assunto || 'Geral'; (tree[r] = tree[r] || {})[a] = ((tree[r] || {})[a] || 0) + 1; }
+  const ramos = Object.keys(tree).sort((a, b) => a.localeCompare(b, 'pt'));
+  const q = norm(f.q); const vis = all.filter(m => (!f.ramo || (m.ramo || 'Outros') === f.ramo) && (!f.assunto || (m.assunto || 'Geral') === f.assunto) && (!q || norm(m.title + ' ' + m.ramo + ' ' + m.assunto + ' ' + (m.src?.label || '')).includes(q)));
+  const groups = {}; for (const m of vis) { const k = (m.ramo || 'Outros') + '\u0001' + (m.assunto || 'Geral'); (groups[k] = groups[k] || []).push(m); }
+  const gk = Object.keys(groups).sort((a, b) => a.localeCompare(b, 'pt'));
+  v.innerHTML = `<div class="rhead mmhead"><h1 style="margin:0">Mapas mentais</h1><span class="spacer"></span><input type="search" id="mmq" placeholder="Buscar mapas…" value="${esc(f.q)}"><button class="btn pri" id="mmNew">＋ Novo mapa</button></div>
+    <div id="mmJobs"></div>
+    <div class="mmwrap"><aside class="mmtree" id="mmTree">
+      <div class="mmti ${!f.ramo ? 'on' : ''}" data-r="" data-a=""><span>Todos os mapas</span><b>${all.length}</b></div>
+      ${ramos.map(r => `<div class="mmtr"><div class="mmti ramo ${f.ramo === r && !f.assunto ? 'on' : ''}" data-r="${esc(r)}" data-a=""><span>${esc(r)}</span><b>${Object.values(tree[r]).reduce((a, b) => a + b, 0)}</b><button class="mmtm" data-ren="${esc(r)}" title="Renomear este ramo">✎</button></div>
+        ${f.ramo === r || ramos.length <= 6 ? Object.keys(tree[r]).sort((a, b) => a.localeCompare(b, 'pt')).map(a => `<div class="mmti ass ${f.ramo === r && f.assunto === a ? 'on' : ''}" data-r="${esc(r)}" data-a="${esc(a)}"><span>${esc(a)}</span><b>${tree[r][a]}</b><button class="mmtm" data-rena="${esc(r)}\u0001${esc(a)}" title="Renomear este assunto">✎</button></div>`).join('') : ''}</div>`).join('')}
+      ${!all.length ? '' : '<p class="small muted" style="margin:10px 6px">No computador, arraste um mapa para um ramo ou assunto para movê-lo. No iPad, use ⋯ › Mover.</p>'}
+    </aside>
+    <div class="mmmain">${!all.length ? `<div class="card"><h3 style="margin-top:0">Nenhum mapa ainda</h3><p>Crie mapas com a IA a partir de uma lei inteira (um mapa por capítulo), de um trecho selecionado, de um PDF inteiro ou de algumas páginas. Também dá para montar um mapa à mão.</p>
+      <p class="small muted">Na Legislação e no leitor de PDF, use o botão 🧠 da barra de ferramentas ou selecione um trecho e toque em 🧠 Mapa. Os mapas novos chegam aqui já organizados por ramo do direito e assunto.</p><button class="btn pri" id="mmNew2">＋ Novo mapa</button></div>` : !vis.length ? '<p class="muted">Nenhum mapa encontrado.</p>' :
+      gk.map(k => { const [r, a] = k.split('\u0001'); const ms = groups[k].sort((x, y) => (x.ord ?? 1e9) - (y.ord ?? 1e9) || x.created - y.created); return `<section class="mmgrp"><div class="mmgh"><span class="muted">${esc(r)} ›</span> <b>${esc(a)}</b> <span class="small muted">${ms.length}</span></div><div class="mmcards">${ms.map(m => `<div class="mmcard" draggable="true" data-id="${m.id}"><a href="#/mapas/m/${m.id}" class="mmct">${esc(m.title)}</a><div class="small muted">${m.src?.label ? esc(m.src.label) + ' · ' : ''}${plural(mmCount(m), 'item', 'itens')} · ${fmtD(new Date(m.updated || m.created))}</div><button class="btn sm ghost mmmore" data-mm="${m.id}" title="Opções">⋯</button></div>`).join('')}</div></section>`; }).join('')}</div></div>`;
+  $('#mmq', v).oninput = debounce(e => { MM.filt.q = e.target.value; viewMapas(v, ''); const i = $('#mmq', v); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 250);
+  v.querySelectorAll('#mmNew,#mmNew2').forEach(b => b.onclick = () => mmNewDialog());
+  mmJobsDraw();
+  const tr = $('#mmTree', v);
+  tr.onclick = async e => {
+    const rn = e.target.closest('[data-ren]'), ra = e.target.closest('[data-rena]');
+    if (rn) { e.stopPropagation(); const old = rn.dataset.ren; const nv = await promptBox('Novo nome do ramo (se já existir, os mapas são reunidos)', old); if (nv && nv.trim() && nv.trim() !== old) { for (const m of mmList()) if ((m.ramo || 'Outros') === old) m.ramo = nv.trim(); save('mindmaps'); if (MM.filt.ramo === old) MM.filt.ramo = nv.trim(); route(); } return; }
+    if (ra) { e.stopPropagation(); const [r, old] = ra.dataset.rena.split('\u0001'); const nv = await promptBox('Novo nome do assunto (se já existir, os mapas são reunidos)', old); if (nv && nv.trim() && nv.trim() !== old) { for (const m of mmList()) if ((m.ramo || 'Outros') === r && (m.assunto || 'Geral') === old) m.assunto = nv.trim(); save('mindmaps'); if (MM.filt.assunto === old) MM.filt.assunto = nv.trim(); route(); } return; }
+    const it = e.target.closest('.mmti'); if (!it) return; MM.filt.ramo = it.dataset.r; MM.filt.assunto = it.dataset.a; viewMapas(v, '');
+  };
+  // arrastar mapas para um ramo/assunto (computador)
+  let drag = null;
+  v.addEventListener('dragstart', e => { const c = e.target.closest('.mmcard'); if (c) { drag = c.dataset.id; e.dataTransfer.effectAllowed = 'move'; } });
+  tr.addEventListener('dragover', e => { const it = e.target.closest('.mmti'); if (it && drag && it.dataset.r) { e.preventDefault(); $$('.mmti', tr).forEach(x => x.classList.toggle('drop', x === it)); } });
+  tr.addEventListener('drop', e => { const it = e.target.closest('.mmti'); if (!it || !drag || !it.dataset.r) return; e.preventDefault(); const m = mmData().list[drag]; m.ramo = it.dataset.r; if (it.dataset.a) m.assunto = it.dataset.a; m.updated = Date.now(); save('mindmaps'); toast('Movido para ' + m.ramo + ' › ' + (m.assunto || 'Geral')); drag = null; viewMapas(v, ''); });
+  v.addEventListener('dragend', () => { drag = null; $$('.mmti', tr).forEach(x => x.classList.remove('drop')); });
+  v.addEventListener('click', e => { const b = e.target.closest('[data-mm]'); if (!b) return; e.preventDefault(); mmCardMenu(mmData().list[b.dataset.mm], b); });
+}
+function mmCardMenu(m, b) {
+  closePopups(); const r = b.getBoundingClientRect();
+  const p = el(`<div class="popup pmmenu"><button data-x="open">Abrir</button><button data-x="move">📁 Mover para outro ramo/assunto…</button><button data-x="ren">✎ Renomear</button><button data-x="dup">⧉ Duplicar</button><button data-x="del" style="color:var(--danger)">🗑 Excluir</button></div>`);
+  document.body.appendChild(p); p.style.left = clamp(r.right - p.offsetWidth, 8, innerWidth - p.offsetWidth - 8) + 'px'; p.style.top = Math.min(r.bottom + 4, innerHeight - p.offsetHeight - 8) + 'px';
+  const close = () => { p.remove(); document.removeEventListener('pointerdown', out, true); }; const out = e => { if (!p.contains(e.target)) close(); };
+  setTimeout(() => document.addEventListener('pointerdown', out, true), 0);
+  p.onclick = async e => { const x = e.target.closest('[data-x]'); if (!x) return; close(); const a = x.dataset.x;
+    if (a === 'open') location.hash = '#/mapas/m/' + m.id;
+    if (a === 'move') { if (await mmMoveDialog(m)) route(); }
+    if (a === 'ren') { const t = await promptBox('Título do mapa', m.title); if (t && t.trim()) { m.title = t.trim(); m.updated = Date.now(); save('mindmaps'); route(); } }
+    if (a === 'dup') { const c = JSON.parse(JSON.stringify(m)); c.id = uid(); c.title += ' (cópia)'; c.created = c.updated = Date.now(); mmWalk(c.nodes, n => { n.id = uid(); }); mmData().list[c.id] = c; save('mindmaps'); route(); }
+    if (a === 'del') { if (await confirmBox(`Excluir o mapa “${m.title}”?`, 'Excluir', true)) { delete mmData().list[m.id]; save('mindmaps'); DB.del && DB.del('kv', 'mmsrc:' + m.id).catch(() => { }); route(); } }
+  };
+}
+async function mmMoveDialog(m) {
+  const ramos = [...new Set(MM_RAMOS.concat(mmList().map(x => x.ramo).filter(Boolean)))].sort((a, b) => a.localeCompare(b, 'pt'));
+  const ass = r => [...new Set(mmList().filter(x => x.ramo === r).map(x => x.assunto).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt'));
+  let get;
+  const r = await modal(`<h3 style="margin-top:0">📁 Mover “${esc(m.title)}”</h3><label class="f">Ramo do direito</label><input type="text" id="mvR" list="mvRl" value="${esc(m.ramo || '')}" style="width:100%"><datalist id="mvRl">${ramos.map(x => `<option value="${esc(x)}">`).join('')}</datalist>
+    <label class="f">Assunto</label><input type="text" id="mvA" list="mvAl" value="${esc(m.assunto || '')}" style="width:100%"><datalist id="mvAl"></datalist><p class="small muted">Escolha um existente ou digite um nome novo.</p>
+    <div class="acts"><button class="btn" data-close="null">Cancelar</button><button class="btn pri" data-close="ok">Mover</button></div>`,
+    { onOpen(box) { const fill = () => { $('#mvAl', box).innerHTML = ass($('#mvR', box).value).map(x => `<option value="${esc(x)}">`).join(''); }; $('#mvR', box).oninput = fill; fill(); get = () => [$('#mvR', box).value.trim(), $('#mvA', box).value.trim()]; } });
+  if (r !== 'ok') return false; const [rr, aa] = get(); if (!rr) return false;
+  m.ramo = mmRamoCanon(rr); m.assunto = aa || 'Geral'; m.updated = Date.now(); save('mindmaps'); toast('Movido para ' + m.ramo + ' › ' + m.assunto); return true;
+}
+
+/* ---- editor ---- */
+function mmEditor(v, id) {
+  const m = mmData().list[id]; if (!m) { v.innerHTML = '<p class="muted">Mapa não encontrado. <a href="#/mapas">Voltar</a></p>'; return; }
+  if (MM.cur !== id) { MM.cur = id; MM.sel = null; MM.hist = []; MM.fut = []; MM.scale = +(D.settings.mmScale || 1); }
+  const srcBtn = m.src && (m.src.key || m.src.path) ? `<button class="btn sm" id="mmSrc" title="Abrir o texto de origem">📖 Fonte</button>` : '';
+  v.innerHTML = `<div class="mmed"><div class="mmbar"><a class="btn sm ghost" href="#/mapas">‹ Mapas</a><div class="mmtt"><b id="mmTitle" title="Toque para renomear">${esc(m.title)}</b><span class="small muted"><a href="#" id="mmMove" title="Mover para outro ramo/assunto">${esc(m.ramo || 'Outros')} › ${esc(m.assunto || 'Geral')}</a>${m.src?.label ? ' · ' + esc(m.src.label) : ''}</span></div>
+      <span class="spacer"></span>${srcBtn}<button class="btn sm" id="mmUndo" title="Desfazer (Ctrl+Z)">↶</button><button class="btn sm" id="mmRedo" title="Refazer">↷</button>
+      <span class="mmzoom"><button class="btn sm" id="mmZo">−</button><button class="btn sm" id="mmZf" title="Ajustar à largura">${Math.round(MM.scale * 100)}%</button><button class="btn sm" id="mmZi">＋</button></span>
+      <button class="btn sm" id="mmAi" title="Pedir à IA para ajustar o mapa ou o ramo selecionado">🤖 Ajustar com IA</button><button class="btn sm" id="mmExp">⬇ Exportar</button><button class="btn sm ghost" id="mmMore" title="Mais">⋯</button></div>
+    <div class="mmtools" id="mmTools"></div>
+    <div class="mmcanvas" id="mmCv"></div></div>`;
+  const cv = $('#mmCv', v);
+  const draw = () => { const r = mmSvg(m, { sel: MM.sel, scale: MM.scale }); cv.innerHTML = r.svg; $('#mmZf', v).textContent = Math.round(MM.scale * 100) + '%'; tools(); };
+  const snap = () => { MM.hist.push(JSON.stringify(m.nodes)); if (MM.hist.length > 80) MM.hist.shift(); MM.fut = []; };
+  const changed = () => { m.updated = Date.now(); save('mindmaps'); draw(); };
+  const tools = () => {
+    const f = MM.sel && mmFind(m, MM.sel); const tb = $('#mmTools', v);
+    if (!f) { tb.innerHTML = `<button class="btn sm" data-t="root">＋ Ramo principal</button><span class="small muted">Toque num item para editar, acrescentar, mover ou apagar. Duplo toque edita o texto.</span>${MM.clip ? '<button class="btn sm" data-t="pasteRoot">📋 Colar como ramo principal</button>' : ''}`; return; }
+    const n = f.n; const i = f.arr.indexOf(n);
+    tb.innerHTML = `<button class="btn sm pri" data-t="edit">✎ Editar</button><button class="btn sm" data-t="child" title="Tab">＋ Filho</button><button class="btn sm" data-t="sib" title="Enter">＋ Irmão</button>
+      <span class="mmsep"></span><button class="btn sm" data-t="up" ${i ? '' : 'disabled'} title="Subir">▲</button><button class="btn sm" data-t="down" ${i < f.arr.length - 1 ? '' : 'disabled'} title="Descer">▼</button><button class="btn sm" data-t="out" ${f.p ? '' : 'disabled'} title="Subir um nível">⇤</button><button class="btn sm" data-t="in" ${i ? '' : 'disabled'} title="Descer um nível (vira filho do item de cima)">⇥</button>
+      <span class="mmsep"></span><button class="btn sm" data-t="cut" title="Recortar este ramo para colar em outro lugar">✂ Recortar</button>${MM.clip ? '<button class="btn sm" data-t="paste" title="Colar como filho deste item">📋 Colar</button>' : ''}${n.ch.length ? `<button class="btn sm" data-t="fold">${n.c ? '▸ Expandir' : '▾ Recolher'}</button>` : ''}
+      <span class="mmsep"></span><button class="btn sm" data-t="deep" title="Pedir à IA para desenvolver este ramo">🤖 Aprofundar</button>${n.a && m.src?.key ? `<button class="btn sm" data-t="art">§ art. ${esc(n.a)}</button>` : ''}${n.j ? '<button class="btn sm" data-t="jur">⚖ Procurar na base</button>' : ''}<button class="btn sm ghost" data-t="del" title="Apagar (Delete)" style="color:var(--danger)">🗑</button>`;
+  };
+  const act = async a => {
+    const f = MM.sel && mmFind(m, MM.sel);
+    if (a === 'root') { snap(); const n = mmNode('Novo ramo'); m.nodes.push(n); MM.sel = n.id; changed(); return mmEditNode(m, n, changed, true); }
+    if (a === 'pasteRoot' && MM.clip) { snap(); const c = mmClone(MM.clip); m.nodes.push(c); MM.sel = c.id; return changed(); }
+    if (!f) return; const n = f.n, arr = f.arr, i = arr.indexOf(n);
+    if (a === 'edit') return mmEditNode(m, n, () => { changed(); }, false, snap);
+    if (a === 'child') { snap(); const k = mmNode(''); n.ch.push(k); n.c = false; MM.sel = k.id; changed(); return mmEditNode(m, k, changed, true); }
+    if (a === 'sib') { snap(); const k = mmNode(''); arr.splice(i + 1, 0, k); MM.sel = k.id; changed(); return mmEditNode(m, k, changed, true); }
+    if (a === 'up' && i > 0) { snap(); [arr[i - 1], arr[i]] = [arr[i], arr[i - 1]]; return changed(); }
+    if (a === 'down' && i < arr.length - 1) { snap(); [arr[i + 1], arr[i]] = [arr[i], arr[i + 1]]; return changed(); }
+    if (a === 'out' && f.p) { snap(); arr.splice(i, 1); const g = mmFind(m, f.p.id); g.arr.splice(g.arr.indexOf(f.p) + 1, 0, n); return changed(); }
+    if (a === 'in' && i > 0) { snap(); arr.splice(i, 1); arr[i - 1].ch.push(n); arr[i - 1].c = false; return changed(); }
+    if (a === 'cut') { snap(); MM.clip = JSON.parse(JSON.stringify(n)); arr.splice(i, 1); MM.sel = null; toast('Recortado: toque no item de destino e em 📋 Colar'); return changed(); }
+    if (a === 'paste' && MM.clip) { snap(); const c = mmClone(MM.clip); n.ch.push(c); n.c = false; MM.sel = c.id; return changed(); }
+    if (a === 'fold') { n.c = !n.c; return changed(); }
+    if (a === 'del') { if (n.ch.length && !(await confirmBox(`Apagar “${mmPlain(n.t).slice(0, 60)}” e os ${mmCountN(n) - 1} itens abaixo?`, 'Apagar', true))) return; snap(); arr.splice(i, 1); MM.sel = f.p ? f.p.id : null; return changed(); }
+    if (a === 'art') return splitHere('#/lei/' + encodeURIComponent(m.src.key) + '?art=' + encodeURIComponent(n.a));
+    if (a === 'jur') return mmJurSearch(n);
+    if (a === 'deep') return mmAiAdjust(m, n, { snap, changed });
+  };
+  $('#mmTools', v).onclick = e => { const b = e.target.closest('[data-t]'); if (b) act(b.dataset.t); };
+  cv.onclick = e => {
+    const tg = e.target.closest('[data-tog]'); if (tg) { const f = mmFind(m, tg.dataset.tog); if (f) { f.n.c = !f.n.c; changed(); } return; }
+    const ar = e.target.closest('[data-art]'); if (ar && m.src?.key) { const f = mmFind(m, ar.dataset.art); if (f) splitHere('#/lei/' + encodeURIComponent(m.src.key) + '?art=' + encodeURIComponent(f.n.a)); return; }
+    const jk = e.target.closest('[data-jok]'); if (jk) { const f = mmFind(m, jk.dataset.jok); if (f && f.n.ok) LK.open({ t: 'jur', id: f.n.ok }, true); return; }
+    const g = e.target.closest('[data-n]'); MM.sel = g ? g.dataset.n : null; draw();
+  };
+  cv.ondblclick = e => { const g = e.target.closest('[data-n]'); if (g) { MM.sel = g.dataset.n; act('edit'); } };
+  // pinça (iPad) e Ctrl+roda (computador) para zoom
+  const zoom = (s, keep) => { MM.scale = clamp(Math.round(s * 100) / 100, .3, 3); D.settings.mmScale = MM.scale; save('settings'); draw(); };
+  let pin = null;
+  cv.addEventListener('touchstart', e => { if (e.touches.length === 2) { const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY); pin = { d, s: MM.scale }; } }, { passive: true });
+  cv.addEventListener('touchmove', e => { if (pin && e.touches.length === 2) { e.preventDefault(); const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY); const s = clamp(pin.s * d / pin.d, .3, 3); const svg = $('svg', cv); if (svg) { svg.style.transformOrigin = '0 0'; svg.style.transform = `scale(${s / MM.scale})`; } pin.cur = s; } }, { passive: false });
+  cv.addEventListener('touchend', () => { if (pin && pin.cur) { const s = pin.cur; pin = null; zoom(s); } else pin = null; });
+  cv.addEventListener('wheel', e => { if (e.ctrlKey || e.metaKey) { e.preventDefault(); zoom(MM.scale * (e.deltaY < 0 ? 1.1 : 0.9)); } }, { passive: false });
+  $('#mmZi', v).onclick = () => zoom(MM.scale + .1); $('#mmZo', v).onclick = () => zoom(MM.scale - .1);
+  $('#mmZf', v).onclick = () => { const L = mmLayout(m); zoom(Math.min(1.5, (cv.clientWidth - 20) / L.W)); };
+  $('#mmUndo', v).onclick = () => { if (!MM.hist.length) return toast('Nada para desfazer'); MM.fut.push(JSON.stringify(m.nodes)); m.nodes = JSON.parse(MM.hist.pop()); m.updated = Date.now(); save('mindmaps'); draw(); };
+  $('#mmRedo', v).onclick = () => { if (!MM.fut.length) return; MM.hist.push(JSON.stringify(m.nodes)); m.nodes = JSON.parse(MM.fut.pop()); m.updated = Date.now(); save('mindmaps'); draw(); };
+  $('#mmTitle', v).onclick = async () => { const t = await promptBox('Título do mapa', m.title); if (t && t.trim()) { m.title = t.trim(); changed(); $('#mmTitle', v).textContent = m.title; } };
+  $('#mmMove', v).onclick = async e => { e.preventDefault(); if (await mmMoveDialog(m)) route(); };
+  if ($('#mmSrc', v)) $('#mmSrc', v).onclick = () => { if (m.src.key) splitHere('#/lei/' + encodeURIComponent(m.src.key) + (m.src.art ? '?art=' + encodeURIComponent(m.src.art) : '')); else if (m.src.path) splitHere('#/ler/' + encodeURIComponent(m.src.path) + (m.src.page ? '?p=' + m.src.page : '')); };
+  $('#mmAi', v).onclick = () => { const f = MM.sel && mmFind(m, MM.sel); mmAiAdjust(m, f ? f.n : null, { snap, changed }); };
+  $('#mmExp', v).onclick = e => mmExportMenu(m, e.currentTarget);
+  $('#mmMore', v).onclick = e => mmCardMenu(m, e.currentTarget);
+  const kd = e => {
+    if (!document.body.contains(cv)) return document.removeEventListener('keydown', kd);
+    if (document.querySelector('.modalbg') || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) || /INPUT|TEXTAREA|SELECT/.test(e.target?.tagName) || document.activeElement?.isContentEditable) return;
+    const k = e.key; const ctrl = e.ctrlKey || e.metaKey;
+    if (ctrl && k.toLowerCase() === 'z') { e.preventDefault(); return (e.shiftKey ? $('#mmRedo', v) : $('#mmUndo', v)).click(); }
+    if (ctrl && k.toLowerCase() === 'y') { e.preventDefault(); return $('#mmRedo', v).click(); }
+    if (!MM.sel) return; const f = mmFind(m, MM.sel); if (!f) return;
+    const map = { Tab: 'child', Enter: 'sib', F2: 'edit', Delete: 'del', Backspace: 'del' };
+    if (map[k]) { e.preventDefault(); return act(map[k]); }
+    if (k === 'Escape') { MM.sel = null; return draw(); }
+    const i = f.arr.indexOf(f.n);
+    if (k === 'ArrowUp' && i > 0) { e.preventDefault(); MM.sel = f.arr[i - 1].id; draw(); }
+    if (k === 'ArrowDown' && i < f.arr.length - 1) { e.preventDefault(); MM.sel = f.arr[i + 1].id; draw(); }
+    if (k === 'ArrowLeft' && f.p) { e.preventDefault(); MM.sel = f.p.id; draw(); }
+    if (k === 'ArrowRight' && f.n.ch.length && !f.n.c) { e.preventDefault(); MM.sel = f.n.ch[0].id; draw(); }
+  };
+  document.addEventListener('keydown', kd);
+  viewCleanup = () => document.removeEventListener('keydown', kd);
+  draw();
+}
+function mmCountN(n) { let k = 1; mmWalk(n.ch, () => { k++; }); return k; }
+function mmClone(n) { const c = JSON.parse(JSON.stringify(n)); c.id = uid(); mmWalk(c.ch, x => { x.id = uid(); }); return c; }
+async function mmEditNode(m, n, done, isNew, snap) {
+  let get;
+  const r = await modal(`<h3 style="margin-top:0">${isNew ? 'Novo item' : 'Editar item'}</h3>
+    <div class="row mmfmt"><button class="btn sm" data-w="**" title="Negrito"><b>N</b></button><button class="btn sm" data-w="==" style="color:${MM_COL.b}" title="Conceito-chave (azul)">Azul</button><button class="btn sm" data-w="!!" style="color:${MM_COL.r}" title="Negação, exceção, pegadinha (vermelho)">Vermelho</button><button class="btn sm" data-w="++" style="color:${MM_COL.g}" title="Dispositivo legal (verde)">Verde</button><button class="btn sm" data-i="✔ " style="color:${MM_COL.g}">✔</button><button class="btn sm" data-i="✗ " style="color:${MM_COL.r}">✗</button></div>
+    <textarea id="mnT" rows="3" style="width:100%" autofocus placeholder="Texto do item">${esc(n.t)}</textarea>
+    <p class="small muted" style="margin:4px 0 8px">Selecione uma palavra e toque numa cor. Marcação: **negrito**, ==azul==, !!vermelho!!, ++verde++.</p>
+    <div class="row"><label>Artigo da lei de origem <input type="text" id="mnA" value="${esc(n.a || '')}" placeholder="ex.: 34" style="width:90px"></label><label><input type="checkbox" id="mnJ" ${n.j ? 'checked' : ''}> jurisprudência/súmula</label>${n.j ? `<label><input type="checkbox" id="mnV" ${n.v ? 'checked' : ''}> conferir</label>` : ''}</div>
+    <div class="acts"><button class="btn" data-close="null">Cancelar</button><button class="btn pri" data-close="ok">Salvar</button></div>`,
+    { onOpen(box) {
+      const ta = $('#mnT', box); setTimeout(() => { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }, 40);
+      box.querySelector('.mmfmt').onmousedown = e => e.preventDefault();
+      box.querySelector('.mmfmt').onclick = e => { const b = e.target.closest('[data-w],[data-i]'); if (!b) return; const s = ta.selectionStart, t = ta.selectionEnd, v = ta.value;
+        if (b.dataset.i) { ta.value = v.slice(0, s) + b.dataset.i + v.slice(t); ta.setSelectionRange(s + b.dataset.i.length, s + b.dataset.i.length); }
+        else { const w = b.dataset.w; const mid = v.slice(s, t) || 'texto'; ta.value = v.slice(0, s) + w + mid + w + v.slice(t); ta.setSelectionRange(s + w.length, s + w.length + mid.length); } ta.focus(); };
+      ta.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); e.stopPropagation(); box.querySelector('[data-close=ok]').click(); } };
+      get = () => ({ t: ta.value.replace(/\s*\n\s*/g, ' ').trim(), a: $('#mnA', box).value.trim(), j: $('#mnJ', box).checked, v: $('#mnV', box) ? $('#mnV', box).checked : n.v }); } });
+  if (r !== 'ok') { if (isNew && !n.t) { const f = mmFind(m, n.id); if (f) { f.arr.splice(f.arr.indexOf(n), 1); MM.sel = f.p ? f.p.id : null; done(); } } return; }
+  const x = get(); if (!x.t) { if (isNew) { const f = mmFind(m, n.id); if (f) f.arr.splice(f.arr.indexOf(n), 1); MM.sel = null; } done(); return; }
+  if (snap && !isNew) snap();
+  n.t = x.t; n.a = x.a || undefined; n.j = x.j || undefined; n.v = x.j ? (x.v ? 1 : undefined) : undefined; if (!x.j) delete n.ok; done();
+}
+async function mmJurSearch(n) {
+  const id = mmJurId(n.t); const q = id || mmPlain(n.t).slice(0, 80);
+  try { const r = await JX.search(q, 8); if (!r.length) return toast('Nada encontrado na base de julgados para: ' + q, 4500);
+    let pick = null; await modal(`<h3 style="margin-top:0">⚖ Na base de julgados</h3><p class="small muted">Busca: ${esc(q)}</p>${r.map(x => `<div class="row lhit"><span style="flex:1" class="small">${esc(x.label)}</span><button class="btn sm" data-o="${esc(x.id)}">Abrir</button><button class="btn sm pri" data-k="${esc(x.id)}">É este ✓</button></div>`).join('')}<div class="acts"><button class="btn" data-close="null">Fechar</button></div>`,
+      { onOpen(box, close) { box.onclick = e => { const o = e.target.closest('[data-o]'), k = e.target.closest('[data-k]'); if (o) LK.open({ t: 'jur', id: o.dataset.o }, true); if (k) { pick = k.dataset.k; close('ok'); } }; } });
+    if (pick) { n.ok = pick; n.v = undefined; const m = mmData().list[MM.cur]; if (m) { m.updated = Date.now(); save('mindmaps'); } route(); }
+  } catch (e) { toast('Base de julgados indisponível: ' + e.message, 5000); }
+}
+function mmJurId(t) {
+  const s = mmPlain(t);
+  const m = s.match(/S[úu]mula\s+(Vinculante\s+)?(?:n[ºo.]?\s*)?(\d{1,4})/i); if (m) return (m[1] ? 'Súmula Vinculante ' : 'Súmula ') + m[2];
+  const tm = s.match(/Tema\s+(?:n[ºo.]?\s*)?(\d{1,4})/i); if (tm) return 'Tema ' + tm[1];
+  const p = s.match(/\b(RE|REsp|ADI|ADC|ADPF|ADO|HC|RHC|ARE|AgRg|EREsp|RMS|MS|Rcl|AREsp|IAC|IRDR)\s*n?[ºo.]?\s*([\d.]{3,})/i); if (p) return p[1] + ' ' + p[2];
+  return '';
+}
+// confere na base local de julgados as súmulas e precedentes que a IA acrescentou
+async function mmVerifyJur(map) {
+  const js = []; mmWalk(map.nodes, n => { if (n.j) js.push(n); }); if (!js.length || typeof JX === 'undefined') return;
+  for (const n of js) {
+    n.v = 1; const id = mmJurId(n.t); if (!id) continue;
+    try {
+      const nums = id.replace(/\D/g, ''); const r = await JX.search(id, 20);
+      const hit = r.find(x => { const L = norm(x.label).replace(/\./g, ''); const k = norm(id.split(' ').slice(0, -1).join(' ')); return L.includes(k.replace(/\./g, '')) && (L.match(/\d+/g) || []).includes(nums); });
+      if (hit) { n.ok = hit.id; n.v = undefined; }
+    } catch { }
+  }
+}
+
+/* ---- exportar ---- */
+function mmExportMenu(m, b) {
+  closePopups(); const r = b.getBoundingClientRect();
+  const p = el(`<div class="popup pmmenu"><button data-x="png">🖼 Imagem (PNG)</button><button data-x="pdf">📄 PDF</button><button data-x="docx">📝 Word (.docx)</button><button data-x="md">Ⓜ Markdown (.md)</button></div>`);
+  document.body.appendChild(p); p.style.left = clamp(r.right - p.offsetWidth, 8, innerWidth - p.offsetWidth - 8) + 'px'; p.style.top = (r.bottom + 4) + 'px';
+  const close = () => { p.remove(); document.removeEventListener('pointerdown', out, true); }; const out = e => { if (!p.contains(e.target)) close(); };
+  setTimeout(() => document.addEventListener('pointerdown', out, true), 0);
+  p.onclick = async e => { const x = e.target.closest('[data-x]'); if (!x) return; close();
+    try { const nm = mmFileName(m);
+      if (x.dataset.x === 'png') { const { blob } = await mmPng(m); download(blob, nm + '.png'); }
+      if (x.dataset.x === 'pdf') download(await mmPdf(m), nm + '.pdf');
+      if (x.dataset.x === 'docx') download(mmDocx(m), nm + '.docx');
+      if (x.dataset.x === 'md') download(new Blob([mmMd(m)], { type: 'text/markdown' }), nm + '.md');
+    } catch (err) { toast('Não foi possível exportar: ' + err.message, 6000); } };
+}
+function mmFileName(m) { return ('Mapa — ' + m.title).replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120); }
+function mmExpand(m) { const c = JSON.parse(JSON.stringify(m)); mmWalk(c.nodes, n => { n.c = false; }); return c; }
+async function mmPng(m) {
+  const c = mmExpand(m); const r = mmSvg(c, { bg: true }); const s = Math.max(1, Math.min(2.5, Math.sqrt(15e6 / (r.W * r.H))));
+  const img = new Image(); const url = URL.createObjectURL(new Blob([r.svg], { type: 'image/svg+xml' }));
+  await new Promise((ok, no) => { img.onload = ok; img.onerror = () => no(new Error('falha ao desenhar o mapa')); img.src = url; });
+  const cv = document.createElement('canvas'); cv.width = Math.round(r.W * s); cv.height = Math.round(r.H * s); const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(img, 0, 0, cv.width, cv.height); URL.revokeObjectURL(url);
+  const blob = await new Promise(ok => cv.toBlob(ok, 'image/png')); return { blob, w: r.W, h: r.H };
+}
+async function mmPdf(m) {
+  const { blob, w, h } = await mmPng(m); const doc = await PDFLib.PDFDocument.create(); doc.setTitle(m.title);
+  const png = await doc.embedPng(new Uint8Array(await blob.arrayBuffer()));
+  // página do tamanho do mapa (cabe inteiro; ao imprimir, use "ajustar à página")
+  const k = Math.min(1, 2380 / w, 3368 / h); const pw = Math.max(420, w * k), ph = h * k;
+  const pg = doc.addPage([pw, ph]); pg.drawImage(png, { x: (pw - w * k) / 2, y: 0, width: w * k, height: h * k });
+  return new Blob([await doc.save()], { type: 'application/pdf' });
+}
+function mmMd(m) {
+  const md = t => mmRuns(t).map(r => r.b && r.s.trim() ? '**' + r.s.trim() + '**' + (/\s$/.test(r.s) ? ' ' : '') : r.s).join('').replace(/\*\*\s*\*\*/g, '');
+  let o = `# ${m.title}\n\n_${m.ramo || ''} › ${m.assunto || ''}${m.src?.label ? ' · Fonte: ' + m.src.label : ''}_\n\n`;
+  mmWalk(m.nodes, (n, d) => { o += '  '.repeat(d) + '- ' + (n.j ? '⚖ ' : '') + md(n.t) + (n.j ? (n.ok ? ' (✓ conferido na base)' : ' (⚠ conferir)') : '') + '\n'; });
+  if (mmHasUnchecked(m)) o += '\n---\nNota de verificação: os itens marcados com ⚠ (súmulas, temas e julgados acrescentados pela IA) precisam ser conferidos na fonte oficial antes de uso.\n';
+  return o;
+}
+function mmHasUnchecked(m) { let u = false; mmWalk(m.nodes, n => { if (n.j && !n.ok) u = true; }); return u; }
+function mmDocx(m) {
+  const X = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const run = (s, o = {}) => `<w:r><w:rPr>${o.b ? '<w:b/>' : ''}${o.c ? `<w:color w:val="${o.c.slice(1)}"/>` : ''}${o.sz ? `<w:sz w:val="${o.sz}"/>` : ''}</w:rPr><w:t xml:space="preserve">${X(s)}</w:t></w:r>`;
+  const bul = ['■', '●', '○', '▪', '–', '·'];
+  let body = `<w:p><w:pPr><w:jc w:val="center"/><w:spacing w:after="120"/></w:pPr>${run(m.title.toUpperCase(), { b: 1, c: '#E8590C', sz: 32 })}</w:p>`;
+  body += `<w:p><w:pPr><w:jc w:val="center"/><w:spacing w:after="240"/></w:pPr>${run((m.ramo || '') + ' › ' + (m.assunto || '') + (m.src?.label ? ' · Fonte: ' + m.src.label : ''), { c: '#6B7280', sz: 18 })}</w:p>`;
+  mmWalk(m.nodes, (n, d) => {
+    const runs = mmRuns((n.j ? '⚖ ' : '') + n.t).map(r => run(r.s, { b: r.b || d <= 1, c: n.j && !r.c ? MM_COL.j : r.c || (d === 0 ? '#C2410C' : null), sz: d === 0 ? 24 : d === 1 ? 22 : 21 })).join('') + (n.j ? run(n.ok ? '  ✓ conferido na base' : '  ⚠ conferir', { c: n.ok ? '#2E7D32' : '#B45309', sz: 17 }) : '');
+    body += `<w:p><w:pPr><w:jc w:val="both"/><w:spacing w:after="${d === 0 ? 100 : 40}" w:before="${d === 0 ? 160 : 0}"/><w:ind w:left="${360 + d * 400}" w:hanging="300"/></w:pPr>${run(bul[Math.min(d, 5)] + '\t', { c: d === 0 ? '#E8590C' : '#6B7280' })}${runs}</w:p>`;
+  });
+  if (mmHasUnchecked(m)) body += `<w:p><w:pPr><w:spacing w:before="240"/><w:jc w:val="both"/></w:pPr>${run('Nota de verificação: os itens marcados com ⚠ (súmulas, temas e julgados acrescentados pela IA) precisam ser conferidos na fonte oficial antes de uso.', { c: '#6B7280', sz: 18 })}</w:p>`;
+  const doc = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr></w:body></w:document>`;
+  const ct = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>`;
+  const rels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`;
+  const drels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`;
+  const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Calibri" w:eastAsia="Calibri"/><w:sz w:val="21"/><w:lang w:val="pt-BR"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="40" w:line="264" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults></w:styles>`;
+  return new Blob([mmZip([['[Content_Types].xml', ct], ['_rels/.rels', rels], ['word/document.xml', doc], ['word/_rels/document.xml.rels', drels], ['word/styles.xml', styles]])], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
+}
+// zip sem compressão (suficiente para .docx)
+function mmZip(files) {
+  const T = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; T[n] = c >>> 0; }
+  const crc = u => { let c = 0xFFFFFFFF; for (let i = 0; i < u.length; i++) c = T[(c ^ u[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+  const enc = new TextEncoder(); const parts = [], cen = []; let off = 0;
+  for (const [name, data] of files) {
+    const nb = enc.encode(name), db = enc.encode(data), c = crc(db);
+    const h = new DataView(new ArrayBuffer(30)); h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(8, 0, true); h.setUint32(14, c, true); h.setUint32(18, db.length, true); h.setUint32(22, db.length, true); h.setUint16(26, nb.length, true);
+    parts.push(new Uint8Array(h.buffer), nb, db);
+    const ce = new DataView(new ArrayBuffer(46)); ce.setUint32(0, 0x02014b50, true); ce.setUint16(4, 20, true); ce.setUint16(6, 20, true); ce.setUint16(8, 0x0800, true); ce.setUint32(16, c, true); ce.setUint32(20, db.length, true); ce.setUint32(24, db.length, true); ce.setUint16(28, nb.length, true); ce.setUint32(42, off, true);
+    cen.push(new Uint8Array(ce.buffer), nb); off += 30 + nb.length + db.length;
+  }
+  const cs = cen.reduce((a, b) => a + b.length, 0); const e = new DataView(new ArrayBuffer(22)); e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, cs, true); e.setUint32(16, off, true);
+  const all = [...parts, ...cen, new Uint8Array(e.buffer)]; const out = new Uint8Array(all.reduce((a, b) => a + b.length, 0)); let p = 0; for (const a of all) { out.set(a, p); p += a.length; } return out;
+}
+
+/* ===================== Mapas mentais: geração com IA, fontes e trabalhos em segundo plano ===================== */
+function mmSys(o) {
+  const ex = [...new Set(mmList().filter(m => !o.ramo || m.ramo === o.ramo).map(m => m.assunto).filter(Boolean))].slice(0, 60);
+  return `Você cria mapas mentais jurídicos para estudo de concursos da magistratura, no estilo de esquemas hierárquicos (por exemplo, "Organização do Estado — visão geral": 1. Formas de Estado › a) Unitário, b) Federação › Características › itens).
+Responda SOMENTE com um objeto JSON neste formato:
+{"titulo":"...","ramo":"...","assunto":"...","nos":[{"t":"1. ...","a":"34","f":[{"t":"a) ...","f":[{"t":"i. ..."}]}]}]}
+Regras:
+- Cubra TODO o texto fornecido, completo em extensão e profundidade: conceitos, classificações, requisitos, legitimados, prazos, competências, quóruns, efeitos, exceções, vedações e distinções que a banca cobra. Não omita incisos nem parágrafos relevantes.
+- Hierarquia: nível 1 numerado "1.", "2." (grandes temas); nível 2 "a)", "b)"; nível 3 "i.", "ii."; níveis seguintes sem numeração. Use até 6 níveis.
+- Itens curtos, em estilo de esquema (até cerca de 18 palavras), nunca parágrafos, sem ponto final.
+- Marcação dentro do texto: **negrito** para termos-chave; ==azul== para conceitos centrais; !!vermelho!! para negações, exceções, vedações e pegadinhas (ex.: "!!NÃO!! cabe direito de secessão"); ++verde++ para dispositivos legais (ex.: "Adotado pelo Brasil (++CF, art. 1º, parágrafo único++)"). Use ✔ para o que é regra ou adotado e ✗ para o que não é.
+- Quando o item vier de um artigo da norma de origem, informe "a" com o número do artigo (ex.: "a":"5", "a":"1.022-A").
+- A fonte dos itens é o texto fornecido; não invente dispositivos nem conteúdo que não esteja nele.
+${o.jur ? `- Acrescente, nos ramos pertinentes, súmulas (STF, STJ e vinculantes), teses de repercussão geral, temas repetitivos e julgados paradigmáticos DIRETAMENTE relacionados, cada um como item com "j":true e com a identificação no início (ex.: "Súmula 647-STJ: são imprescritíveis…", "Tema 1234/STF: …", "STF, ADI 4.277: …"). Inclua SOMENTE os que você conhece com segurança; na dúvida sobre número ou teor, não inclua. Nunca invente números.` : '- Não acrescente súmulas nem julgados que não estejam no texto.'}
+- "ramo": ${o.ramo ? `use exatamente "${o.ramo}".` : `escolha um destes: ${MM_RAMOS.join('; ')} (ou outro ramo do direito, se nenhum servir).`}
+- "assunto": ${o.assunto ? `use exatamente "${o.assunto}".` : `tema geral do texto em 2 a 6 palavras (ex.: "Organização do Estado", "Licitações", "Prescrição e decadência").${ex.length ? ' Se o texto pertencer a um destes assuntos já existentes, use o mesmo nome: ' + ex.join('; ') + '.' : ''}`}
+- "titulo": título curto do mapa (ex.: "Organização do Estado — visão geral").`;
+}
+function mmParseObj(t) {
+  t = String(t || '').trim().replace(/^```(?:json)?/i, '').replace(/```$/, '').trim();
+  try { return JSON.parse(t); } catch { const a = t.indexOf('{'), b = t.lastIndexOf('}'); if (a >= 0 && b > a) { try { return JSON.parse(t.slice(a, b + 1)); } catch { } } }
+  throw new Error('a IA não devolveu um mapa válido (resposta cortada ou fora do formato)');
+}
+function mmFromAi(arr) { return (Array.isArray(arr) ? arr : []).filter(x => x && (x.t || x.texto)).map(x => { const n = mmNode(String(x.t || x.texto).replace(/\s+/g, ' ').trim(), mmFromAi(x.f || x.filhos || x.ch)); if (x.a) n.a = String(x.a).replace(/^art\.?\s*/i, '').trim(); if (x.j) { n.j = true; n.v = 1; } return n; }); }
+async function mmAsk(text, o) {
+  const prompt = `FONTE: ${o.label || ''}${o.part ? '\nPARTE: ' + o.part : ''}\n\nTEXTO:\n"""\n${text}\n"""`;
+  let last;
+  for (let k = 0; k < 2; k++) {
+    try {
+      const r = await gemCall({ contents: [{ role: 'user', parts: [{ text: prompt + (k ? '\n\n(Na tentativa anterior a resposta ficou longa demais e foi cortada: seja mais conciso nos itens, sem perder a cobertura do texto.)' : '') }] }], json: true, sys: mmSys(o), temp: .3, maxTok: 65536, signal: o.signal });
+      const obj = mmParseObj(r.text); const nodes = mmFromAi(obj.nos || obj.nodes || obj.mapa);
+      if (!nodes.length) throw new Error('a IA devolveu um mapa vazio');
+      return { obj, nodes, model: r.model };
+    } catch (e) { last = e; if (e.name === 'AbortError' || /chave|API key|quota|429|403|401/i.test(e.message)) break; }
+  }
+  throw last;
+}
+/* ---- trabalhos (rodam em segundo plano; dá para continuar estudando) ---- */
+function mmJobsDraw() {
+  const box = $('#mmJobs'); const act = MM.jobs.filter(j => !j.end || Date.now() - j.end < 15000);
+  if (box) box.innerHTML = act.map(j => `<div class="mmjob ${j.end ? 'end' : ''}"><span>🧠 ${esc(j.label)}</span><span class="small muted">${j.end ? `${j.ok} pronto${j.ok === 1 ? '' : 's'}${j.fail ? ` · ${j.fail} com erro` : ''}${j.cancel ? ' · cancelado' : ''}` : `${j.done}/${j.total}${j.cur ? ' · ' + esc(j.cur) : ''}`}</span>${j.end ? (j.err ? `<span class="small" style="color:var(--danger)">${esc(j.err)}</span>` : '') : `<div class="prog"><i style="width:${j.done / j.total * 100}%"></i></div><button class="btn sm ghost" data-jc="${j.id}">Cancelar</button>`}</div>`).join('');
+  if (box) box.onclick = e => { const b = e.target.closest('[data-jc]'); if (b) { const j = MM.jobs.find(x => x.id === b.dataset.jc); if (j) { j.cancel = true; j.ctrl?.abort(); } } };
+  let chip = $('#mmchip'); const run = MM.jobs.filter(j => !j.end);
+  if (!run.length || location.hash.startsWith('#/mapas')) { chip?.remove(); return; }
+  if (!chip) { chip = el('<a id="mmchip" class="mmchip" href="#/mapas" title="Ver os mapas"></a>'); document.body.appendChild(chip); }
+  const j = run[0]; chip.textContent = `🧠 Gerando mapas ${j.done}/${j.total}…`;
+}
+async function mmRunJob(label, parts, o) {
+  const job = { id: uid(), label, total: parts.length, done: 0, ok: 0, fail: 0, ctrl: new AbortController() }; MM.jobs.push(job); mmJobsDraw();
+  toast(`🧠 Gerando ${plural(parts.length, 'mapa', 'mapas')} com a IA. Você pode continuar estudando; eles aparecem em Mapas mentais.`, 5000);
+  const made = []; let ramo = o.ramo || '', assunto = o.assunto || '';
+  for (const [i, p] of parts.entries()) {
+    if (job.cancel) break; job.cur = p.title || ''; mmJobsDraw();
+    try {
+      const r = await mmAsk(p.text, { label: o.label, part: p.title, jur: o.jur, ramo: ramo || undefined, assunto: assunto || undefined, signal: job.ctrl.signal });
+      if (o.series) { ramo = ramo || mmRamoCanon(r.obj.ramo); assunto = assunto || o.assunto || r.obj.assunto; }
+      const m = { id: uid(), title: (o.series && p.title ? p.title : r.obj.titulo || p.title || 'Mapa'), ramo: ramo || mmRamoCanon(r.obj.ramo), assunto: assunto || r.obj.assunto || 'Geral', ord: o.series ? (o.ord0 || 0) + p.i : undefined, src: { ...o.src, part: p.title, art: p.art || o.src?.art, page: p.page || o.src?.page }, nodes: r.nodes, jur: !!o.jur, created: Date.now(), updated: Date.now(), model: r.model };
+      if (o.series && p.title && r.obj.titulo && norm(r.obj.titulo) !== norm(p.title)) m.sub = r.obj.titulo;
+      await mmVerifyJur(m);
+      mmData().list[m.id] = m; save('mindmaps'); made.push(m); job.ok++;
+      try { await DB.put('kv', 'mmsrc:' + m.id, p.text.slice(0, 400000)); } catch { }
+      if (location.hash === '#/mapas') route();
+    } catch (e) { if (job.cancel) break; job.fail++; job.err = e.message; console.warn('mapa', p.title, e); if (/chave|API key/i.test(e.message)) { job.err = 'Configure a chave do Gemini (Perfil › Chaves e IDs).'; break; } }
+    job.done = i + 1; mmJobsDraw();
+  }
+  job.end = Date.now(); job.cur = ''; mmJobsDraw(); if (location.hash.startsWith('#/mapas') && !location.hash.startsWith('#/mapas/m/')) route();
+  if (made.length) mmDoneToast(made, job); else if (!job.cancel) toast('Não foi possível gerar o mapa: ' + (job.err || 'erro desconhecido'), 7000);
+  setTimeout(mmJobsDraw, 15500);
+  return made;
+}
+function mmDoneToast(made, job) {
+  const t = el(`<div class="toast mmdone">🧠 ${made.length === 1 ? 'Mapa pronto: ' + esc(made[0].title) : made.length + ' mapas prontos'} <span class="muted">(${esc(made[0].ramo)} › ${esc(made[0].assunto)})</span>${job.fail ? ` · ${job.fail} com erro` : ''} <button class="btn sm">Abrir</button></div>`);
+  document.body.appendChild(t); t.querySelector('button').onclick = () => { t.remove(); location.hash = made.length === 1 ? '#/mapas/m/' + made[0].id : '#/mapas'; if (made.length > 1) { MM.filt = { ramo: made[0].ramo, assunto: made[0].assunto, q: '' }; route(); } };
+  setTimeout(() => t.remove(), 12000);
+}
+/* ---- fontes: divisão por capítulo ---- */
+const MM_HEAD = /^(LIVRO|PARTE|T[ÍI]TULO|CAP[ÍI]TULO|SE[ÇC][ÃA]O|SUBSE[ÇC][ÃA]O)\s+([IVXLCDM]+|[ÚU]NIC[OA]|\d+|PRIMEIRA|SEGUNDA|TERCEIRA|QUARTA|QUINTA|SEXTA|ESPECIAL|GERAL|PRELIMINAR)\b\.?\s*[-–—]?\s*(.*)$/i;
+const MM_HLV = { LIVRO: 1, PARTE: 1, TITULO: 2, CAPITULO: 3, SECAO: 4, SUBSECAO: 5 };
+function mmCase(s) { s = String(s || '').trim(); if (!s || s !== s.toUpperCase()) return s; const sm = new Set(['de', 'da', 'do', 'das', 'dos', 'e', 'a', 'o', 'as', 'os', 'em', 'na', 'no', 'nas', 'nos', 'para', 'com', 'ao', 'aos', 'à', 'às', 'por', 'pelo', 'pela', 'sobre', 'entre']); return s.toLowerCase().split(/\s+/).map((w, i) => i && sm.has(w) ? w : w.charAt(0).toUpperCase() + w.slice(1)).join(' '); }
+function mmBlocks(root) {
+  const c = root.cloneNode(true); c.querySelectorAll('strike,s,del,script,style,.lkchip,.lklayer').forEach(x => x.remove()); c.querySelectorAll('br').forEach(x => x.replaceWith(' '));
+  const out = []; const B = /^(P|H[1-6]|LI|BLOCKQUOTE|DIV|TD|TH|PRE)$/;
+  const walk = e => { for (const k of e.children) { if (B.test(k.tagName) && !k.querySelector('p,h1,h2,h3,h4,h5,h6,li,div,table')) { const t = k.textContent.replace(/\s+/g, ' ').trim(); if (t) out.push({ t, h: /^H[1-6]$/.test(k.tagName) ? +k.tagName[1] : 0 }); } else walk(k); } };
+  walk(c); return out;
+}
+// lei ou documento: um pedaço por capítulo (ou título/seção/cabeçalho, conforme a norma)
+function mmSplit(blocks, isLaw) {
+  const art1 = blocks.findIndex(b => /^Art\.?\s*1\b/i.test(b.t));
+  const ann = t => String(t || '').replace(/\((?:Inclu|Reda|Revog|Vide|Vig[êe]n|Renumer|Acrescid|Express|Promulga|Regulament)[^)]*\)/gi, '').replace(/\s+/g, ' ').replace(/^(Vig[êe]ncia|Texto compilado|Mensagem de veto)$/i, '').trim();
+  const lab = m => mmCase(m[1]) + ' ' + (/^[IVXLCDM]+$|^\d+$/i.test(m[2]) ? m[2].toUpperCase() : mmCase(m[2].toUpperCase()));
+  const heads = [];
+  blocks.forEach((b, i) => {
+    if (isLaw) {
+      if (b.t.length < 200 && (art1 < 0 || i >= art1 - 6 || blocks.slice(i, i + 40).some(x => /^Art\.?\s*\d/i.test(x.t)))) {
+        let t = b.t, m;
+        while ((m = t.match(MM_HEAD))) { const rest = ann(m[3]); const inner = rest.match(MM_HEAD); heads.push({ i, lv: MM_HLV[norm(m[1]).toUpperCase().replace(/[^A-Z]/g, '')] || 3, lab: lab(m), name: inner ? '' : rest.replace(/^[-–—.\s]+/, '') }); if (!inner) break; t = rest; }
+      }
+      if (art1 >= 0 && i > art1 && b.t.length < 80 && /^ATO DAS DISPOSI[ÇC][ÕO]ES CONSTITUCIONAIS TRANSIT[ÓO]RIAS/i.test(b.t)) heads.push({ i, lv: 1, lab: 'ADCT', name: '' });
+    } else if (b.h && b.h <= 2) heads.push({ i, lv: b.h + 1, lab: '', name: b.t });
+  });
+  // nome do cabeçalho na linha seguinte ("CAPÍTULO I" / "DOS DIREITOS..."), pulando as notas "(Incluído pela…)"
+  const isHeadAt = new Set(heads.map(h => h.i));
+  for (const h of heads) { if (!isLaw || h.name) continue; for (let k = h.i + 1; k <= h.i + 3 && k < blocks.length; k++) { const t = blocks[k].t; if (isHeadAt.has(k) || /^Art\.?\s*\d/i.test(t)) break; const nm = ann(t); if (!nm) continue; if (nm.length < 200 && !/^[a-zà-ú]/.test(nm)) h.name = nm; break; } }
+  const have = lv => heads.some(h => h.lv === lv);
+  const cut = isLaw ? (have(3) ? 3 : have(2) ? 2 : have(4) ? 4 : have(1) ? 1 : 0) : (heads.length ? 3 : 0);
+  const size = bs => bs.reduce((a, b) => a + b.t.length + 1, 0);
+  const segs = []; const stack = {}; let cur = { path: '', title: 'Disposições iniciais', bs: [] };
+  const hm = new Map(); for (const h of heads) { if (!hm.has(h.i)) hm.set(h.i, []); hm.get(h.i).push(h); }
+  blocks.forEach((b, i) => {
+    const hs = hm.get(i);
+    if (hs) { let start = false; for (const h of hs) { stack[h.lv] = h; for (const k of Object.keys(stack)) if (+k > h.lv) delete stack[k]; if (h.lv <= cut) start = true; }
+      if (start) { if (cur.bs.length) segs.push(cur); const parts = Object.keys(stack).map(Number).sort((x, y) => x - y).filter(k => k <= cut).map(k => stack[k]); const lastH = parts[parts.length - 1];
+        cur = { parent: parts.slice(0, -1).map(x => x.lab).join(' · '), title: (parts.map(x => x.lab).filter(Boolean).join(' · ') + (lastH.name ? ' — ' + mmCase(lastH.name) : '')).replace(/^ — /, '') || 'Parte', bs: [] }; } }
+    cur.bs.push(b);
+  });
+  if (cur.bs.length) segs.push(cur);
+  let out = segs.filter(s => isLaw ? s.bs.some(b => /^Art\.?\s*\d/i.test(b.t)) : size(s.bs) > 200);
+  // junta pedaços muito pequenos do mesmo título; divide os enormes
+  const merged = []; for (const s of out) { const p = merged[merged.length - 1]; if (p && p.parent === s.parent && size(p.bs) < 2500 && size(s.bs) < 2500 && s.parent) { p.bs.push(...s.bs); p.title += ' + ' + s.title.split(' — ')[0].split(' · ').pop(); } else merged.push({ ...s, bs: s.bs.slice() }); }
+  out = []; const MAX = 90000;
+  for (const s of merged) { if (size(s.bs) <= MAX) { out.push(s); continue; } let bs = [], n = 1; const tot = Math.ceil(size(s.bs) / 60000); for (const b of s.bs) { if (size(bs) > 60000 && (!isLaw || /^Art\.?\s*\d/i.test(b.t))) { out.push({ ...s, title: s.title + ` (parte ${n++} de ${tot})`, bs }); bs = []; } bs.push(b); } if (bs.length) out.push({ ...s, title: s.title + (n > 1 ? ` (parte ${n} de ${tot})` : ''), bs }); }
+  return out.map((s, i) => { const arts = s.bs.map(b => (b.t.match(/^Art\.?\s*(\d+[\w.º°-]*)/i) || [])[1]).filter(Boolean); return { i, title: s.title, text: s.bs.map(b => b.t).join('\n'), art: arts[0] ? arts[0].replace(/[º°.]$/, '') : '', arts, chars: size(s.bs) }; });
+}
+async function mmLawBlocks(key) { const html = await lawHtml(key); if (!html) throw new Error('texto da lei indisponível'); const d = document.createElement('div'); d.innerHTML = html; return mmBlocks(d); }
+async function mmPdfParts(doc, from, to, onMsg) {
+  from = from || 1; to = to || doc.numPages; const pages = [];
+  for (let i = from; i <= to; i++) { pages.push({ i, t: (pageTextFrom(await (await doc.getPage(i)).getTextContent())).split('\n').filter(l => !isWatermark(l)).join('\n') }); if (onMsg && i % 10 === 0) onMsg(`Lendo o PDF… ${i}/${to}`); }
+  // capítulos pelo sumário do PDF, se houver
+  let marks = [];
+  try { let ol = await doc.getOutline(); if (ol && ol.length === 1 && ol[0].items?.length > 1) ol = ol[0].items;
+    for (const o of ol || []) { let dest = o.dest; if (typeof dest === 'string') dest = await doc.getDestination(dest); if (Array.isArray(dest) && dest[0]) { const pi = (await doc.getPageIndex(dest[0])) + 1; if (pi >= from && pi <= to) marks.push({ p: pi, t: o.title.trim() }); } } } catch { }
+  marks = marks.sort((a, b) => a.p - b.p).filter((m, i, a) => !i || m.p > a[i - 1].p);
+  const txt = (a, b) => pages.filter(p => p.i >= a && p.i <= b).map(p => `[página ${p.i}]\n${p.t}`).join('\n');
+  let parts = [];
+  if (marks.length >= 2) { if (marks[0].p > from) marks.unshift({ p: from, t: 'Início' }); parts = marks.map((m, k) => { const b = k < marks.length - 1 ? marks[k + 1].p - 1 : to; return { title: m.t + ` (p. ${m.p}${b > m.p ? '–' + b : ''})`, a: m.p, b }; }); }
+  else { let a = from, acc = 0; for (const p of pages) { acc += p.t.length; if (acc > 40000 && p.i > a) { parts.push({ a, b: p.i - 1 }); a = p.i; acc = p.t.length; } } parts.push({ a, b: to }); parts.forEach(p => p.title = parts.length > 1 ? `Páginas ${p.a}–${p.b}` : ''); }
+  return parts.map((p, i) => { const t = txt(p.a, p.b); return { i, title: p.title, text: t, page: p.a, chars: t.length }; }).filter(p => p.chars > 200);
+}
+/* ---- diálogos de criação ---- */
+function mmHasKeyHint() { return GEM.cfg && GEM.cfg.key ? '' : '<p class="small" style="color:var(--danger)">Para gerar com a IA é preciso a chave do Gemini (Perfil › Chaves e IDs).</p>'; }
+function mmJurDef() { return cfgGet('mm.jur', true); }
+// escolha das partes (capítulos) antes de gerar
+async function mmPickParts(label, parts, srcKey) {
+  const ex = new Set(mmList().filter(m => srcKey && (m.src?.key === srcKey || m.src?.path === srcKey)).map(m => m.src?.part));
+  let get;
+  const r = await modal(`<h3 style="margin-top:0">🧠 ${esc(label)}</h3><p class="small muted">${plural(parts.length, 'mapa', 'mapas')} (um por capítulo${parts.some(p => p.page) ? ' ou bloco de páginas' : ''}). Desmarque o que não quiser agora. Cada mapa é uma chamada à IA; os prontos vão chegando em Mapas mentais.</p>
+    <div class="row small" style="margin-bottom:6px"><button class="btn sm" data-all="1">Marcar todos</button><button class="btn sm" data-all="0">Desmarcar todos</button></div>
+    <div class="mmparts">${parts.map(p => `<label class="row"><input type="checkbox" data-pi="${p.i}" ${ex.has(p.title) ? '' : 'checked'}><span style="flex:1">${esc(p.title || 'Texto inteiro')}</span><span class="small muted">${ex.has(p.title) ? 'já existe · ' : ''}${Math.round(p.chars / 1000) || 1} mil car.</span></label>`).join('')}</div>
+    <label class="row" style="margin-top:10px"><input type="checkbox" id="mpJ" ${mmJurDef() ? 'checked' : ''}> incluir súmulas e julgados relacionados (marcados para conferir)</label>${mmHasKeyHint()}
+    <div class="acts"><button class="btn" data-close="null">Cancelar</button><button class="btn pri" data-close="ok">Gerar</button></div>`, { wide: true,
+    onOpen(box) { box.onclick = e => { const a = e.target.closest('[data-all]'); if (a) box.querySelectorAll('[data-pi]').forEach(c => c.checked = a.dataset.all === '1'); }; get = () => ({ sel: [...box.querySelectorAll('[data-pi]:checked')].map(c => parts[+c.dataset.pi]), jur: $('#mpJ', box).checked }); } });
+  if (r !== 'ok') return null; const g = get(); if (!g.sel.length) { toast('Nenhuma parte marcada'); return null; } cfgSet('mm.jur', g.jur); return g;
+}
+async function mmGenLaw(key, opt = {}) {
+  const l = LAWS.flat.find(x => x.key === key); const name = l ? l.name : key; const st = toastSticky('Lendo a lei e separando os capítulos…');
+  let parts; try { parts = mmSplit(opt.blocks || await mmLawBlocks(key), true); } catch (e) { st.remove(); return toast('Não foi possível ler a lei: ' + e.message, 6000); } st.remove();
+  if (!parts.length) return toast('Não encontrei artigos no texto desta lei');
+  const g = await mmPickParts(`Mapas de ${mmLawName(name)}`, parts, key); if (!g) return;
+  const prev = mmList().find(m => m.src?.key === key && m.ord !== undefined);
+  mmRunJob(mmLawName(name), g.sel, { label: name, series: true, src: { t: 'lei', key, label: mmLawName(name) }, jur: g.jur, ramo: prev?.ramo, assunto: prev?.assunto || mmLawName(name) });
+}
+async function mmGenText(text, src, opt = {}) {
+  text = String(text || '').trim(); if (text.length < 40) return toast('Selecione um trecho maior');
+  let get;
+  const r = await modal(`<h3 style="margin-top:0">🧠 Mapa mental com IA</h3><p class="small muted">${esc(src.label || '')} · ${Math.max(1, Math.round(text.length / 1000))} mil caracteres</p><blockquote class="mmq">${esc(text.slice(0, 400))}${text.length > 400 ? '…' : ''}</blockquote>
+    <label class="row"><input type="checkbox" id="mgJ" ${mmJurDef() ? 'checked' : ''}> incluir súmulas e julgados relacionados (marcados para conferir)</label>
+    <label class="f">Orientação para a IA (opcional)</label><input type="text" id="mgO" style="width:100%" placeholder="ex.: dê ênfase a prazos e competências">${mmHasKeyHint()}
+    <p class="small muted">O ramo do direito e o assunto são escolhidos pela IA; você pode mover depois.</p>
+    <div class="acts"><button class="btn" data-close="null">Cancelar</button><button class="btn pri" data-close="ok">Gerar mapa</button></div>`, { onOpen(box) { get = () => ({ jur: $('#mgJ', box).checked, o: $('#mgO', box).value.trim() }); } });
+  if (r !== 'ok') return; const g = get(); cfgSet('mm.jur', g.jur);
+  mmRunJob(src.label || 'Trecho', [{ i: 0, title: '', text: (g.o ? `[Orientação do usuário: ${g.o}]\n` : '') + text, art: src.art, page: src.page }], { label: src.label, src, jur: g.jur });
+}
+async function mmGenPdf(doc, name, path, opt = {}) {
+  const st = toastSticky('Lendo o PDF…'); let parts;
+  try { parts = await mmPdfParts(doc, opt.from, opt.to, t => st.textContent = t); } catch (e) { st.remove(); return toast('Não foi possível ler o PDF: ' + e.message, 6000); } st.remove();
+  if (!parts.length) return toast('O PDF não tem texto selecionável (talvez seja digitalizado como imagem).', 6000);
+  const label = name.replace(/\.pdf$/i, '') + (opt.from ? ` (p. ${opt.from}–${opt.to})` : '');
+  if (parts.length === 1 && !parts[0].title) return mmGenText(parts[0].text, { t: 'pdf', path, label, page: opt.from || 1 });
+  const g = await mmPickParts('Mapas de ' + label, parts, path); if (!g) return;
+  const prev = mmList().find(m => m.src?.path === path && m.ord !== undefined);
+  mmRunJob(label, g.sel, { label, series: true, src: { t: 'pdf', path, label: name.replace(/\.pdf$/i, '') }, jur: g.jur, ramo: prev?.ramo, assunto: prev?.assunto || name.replace(/\.pdf$/i, '').slice(0, 60) });
+}
+/* ---- botão 🧠 das barras de ferramentas e da seleção ---- */
+function mmLawName(n) { let s = lawShort(n || ''); if (s.includes(' — ')) { const a = s.split(' — ')[0]; if (a.length >= 3 && a.length <= 40) s = a; } return s; }
+function mmSelText() { const s = getSelection(); return s && !s.isCollapsed ? s.toString().trim() : ''; }
+async function mmToolbar() {
+  const sel = mmSelText();
+  if (P.doc && $('#pages')) {
+    const name = P.f.name; let get;
+    const r = await modal(`<h3 style="margin-top:0">🧠 Mapa mental deste PDF</h3><p class="small muted">${esc(name)} · ${P.doc.numPages} págs.</p>
+      <div class="mmopts">${sel ? `<label><input type="radio" name="mo" value="sel" checked> Trecho selecionado</label>` : ''}<label><input type="radio" name="mo" value="pg" ${sel ? '' : 'checked'}> Página atual (${P.cur})</label>
+      <label><input type="radio" name="mo" value="rng"> Páginas <input type="number" id="moA" min="1" max="${P.doc.numPages}" value="${P.cur}" style="width:70px"> a <input type="number" id="moB" min="1" max="${P.doc.numPages}" value="${Math.min(P.doc.numPages, P.cur + 9)}" style="width:70px"></label>
+      <label><input type="radio" name="mo" value="all"> PDF inteiro (um mapa por capítulo)</label></div>
+      <div class="acts"><button class="btn" data-close="null">Cancelar</button><button class="btn pri" data-close="ok">Continuar</button></div>`, { onOpen(box) { get = () => ({ k: box.querySelector('[name=mo]:checked').value, a: +$('#moA', box).value, b: +$('#moB', box).value }); box.querySelectorAll('#moA,#moB').forEach(i => i.onfocus = () => box.querySelector('[value=rng]').checked = true); } });
+    if (r !== 'ok') return; const g = get();
+    if (g.k === 'sel') return mmGenText(fixSpaced(sel), { t: 'pdf', path: P.f.path, label: name.replace(/\.pdf$/i, '') + ', p. ' + P.cur, page: P.cur });
+    if (g.k === 'pg') { const t = (await pdfPageText(P.cur)).split('\n').filter(l => !isWatermark(l)).join('\n'); return mmGenText(t, { t: 'pdf', path: P.f.path, label: name.replace(/\.pdf$/i, '') + ', p. ' + P.cur, page: P.cur }); }
+    if (g.k === 'rng') { const a = clamp(Math.min(g.a, g.b) || 1, 1, P.doc.numPages), b = clamp(Math.max(g.a, g.b) || a, 1, P.doc.numPages); return mmGenPdf(P.doc, name, P.f.path, { from: a, to: b }); }
+    return mmGenPdf(P.doc, name, P.f.path);
+  }
+  if (DOC && $('#paper')) {
+    const isLaw = DOC.type === 'lei'; let parts = []; try { parts = mmSplit(mmBlocks($('#paper')), isLaw); } catch { }
+    const vis = mmVisibleArt(); const curP = isLaw && vis ? parts.find(p => p.arts.some(a => LK.normArt(a) === LK.normArt(vis))) : null;
+    let get;
+    const r = await modal(`<h3 style="margin-top:0">🧠 Mapa mental</h3><p class="small muted">${esc(DOC.title)}</p>
+      <div class="mmopts">${sel ? `<label><input type="radio" name="mo" value="sel" checked> Trecho selecionado</label>` : ''}${curP ? `<label><input type="radio" name="mo" value="cur" ${sel ? '' : 'checked'}> Capítulo atual: ${esc(curP.title)}</label>` : ''}
+      <label><input type="radio" name="mo" value="all" ${sel || curP ? '' : 'checked'}> ${isLaw ? 'Lei inteira' : 'Documento inteiro'} (${parts.length > 1 ? plural(parts.length, 'mapa', 'mapas') + ', um por capítulo' : 'um mapa'})</label></div>
+      <div class="acts"><button class="btn" data-close="null">Cancelar</button><button class="btn pri" data-close="ok">Continuar</button></div>`, { onOpen(box) { get = () => box.querySelector('[name=mo]:checked')?.value; } });
+    if (r !== 'ok') return; const k = get(); const src = isLaw ? { t: 'lei', key: DOC.lawKey, label: mmLawName(DOC.title) } : { t: 'doc', path: DOC.path || DOC.key, label: DOC.title };
+    if (k === 'sel') { const a = mmSelArt(); return mmGenText(sel, { ...src, art: a, label: src.label + (a ? ', art. ' + a : '') }); }
+    if (k === 'cur' && curP) { const prev = mmList().find(m => m.src?.key === DOC.lawKey && m.ord !== undefined); const jur = await mmAskJur(curP.title); if (jur === null) return; return mmRunJob(src.label, [curP], { label: DOC.title, series: true, src, jur, ramo: prev?.ramo, assunto: prev?.assunto || src.label }); }
+    if (isLaw) return mmGenLaw(DOC.lawKey, { blocks: mmBlocks($('#paper')) });
+    if (parts.length <= 1) return mmGenText(parts[0]?.text || $('#paper').innerText, src);
+    const g = await mmPickParts('Mapas de ' + DOC.title, parts, src.path); if (!g) return;
+    return mmRunJob(DOC.title, g.sel, { label: DOC.title, series: true, src, jur: g.jur, assunto: DOC.title.slice(0, 60) });
+  }
+  location.hash = '#/mapas'; setTimeout(mmNewDialog, 300);
+}
+async function mmAskJur(t) { let get; const r = await modal(`<h3 style="margin-top:0">🧠 ${esc(t)}</h3><label class="row"><input type="checkbox" id="ajJ" ${mmJurDef() ? 'checked' : ''}> incluir súmulas e julgados relacionados (marcados para conferir)</label>${mmHasKeyHint()}<div class="acts"><button class="btn" data-close="null">Cancelar</button><button class="btn pri" data-close="ok">Gerar mapa</button></div>`, { onOpen(box) { get = () => $('#ajJ', box).checked; } }); if (r !== 'ok') return null; const j = get(); cfgSet('mm.jur', j); return j; }
+function mmVisibleArt() { const w = $('#dwrap'); if (!w) return ''; const top = w.getBoundingClientRect().top + 40; for (const p of $$('#paper [data-art]')) { if (p.getBoundingClientRect().bottom > top) return p.dataset.art; } return ''; }
+function mmSelArt() { const s = getSelection(); if (!s || !s.rangeCount) return ''; let n = s.getRangeAt(0).startContainer; n = n.nodeType === 1 ? n : n.parentElement; let p = n && n.closest('#paper > *'); while (p && !p.dataset.art) p = p.previousElementSibling; return p ? p.dataset.art : ''; }
+/* ---- “Novo mapa” na aba ---- */
+async function mmNewDialog() {
+  const r = await modal(`<h3 style="margin-top:0">＋ Novo mapa mental</h3><div class="mmnew">
+    <button class="mmsrc" data-close="lei"><b>⚖️ De uma lei da LEGIS</b><span>Lei inteira, um mapa por capítulo, ou só os capítulos que escolher</span></button>
+    <button class="mmsrc" data-close="pdf"><b>📄 De um PDF da pasta</b><span>Inteiro (por capítulo) ou algumas páginas</span></button>
+    <button class="mmsrc" data-close="file"><b>⬆ De um arquivo deste aparelho</b><span>PDF, Word (.docx) ou texto</span></button>
+    <button class="mmsrc" data-close="txt"><b>✎ Colar um texto</b><span>Qualquer trecho de lei, doutrina ou resumo</span></button>
+    <button class="mmsrc" data-close="blank"><b>◻ Mapa em branco</b><span>Montar à mão, sem IA</span></button></div>${mmHasKeyHint()}
+    <p class="small muted">Dica: com a lei ou o PDF aberto, selecione um trecho e toque em 🧠 Mapa.</p><div class="acts"><button class="btn" data-close="null">Fechar</button></div>`);
+  if (!r) return;
+  if (r === 'lei') { const k = await pickLaw('Escolha a lei para o mapa mental'); if (k) mmGenLaw(k); return; }
+  if (r === 'pdf') { const f = await mmPickPdf(); if (!f) return; const st = toastSticky('Abrindo o PDF…'); try { initPdfjs(); const doc = await loadPdf(await FS.getFile(f.path)); st.remove(); const g = await mmPdfRange(doc.numPages, f.name); if (g) mmGenPdf(doc, f.name, f.path, g); } catch (e) { st.remove(); toast('Não foi possível abrir: ' + e.message, 6000); } return; }
+  if (r === 'file') { const inp = el('<input type="file" accept=".pdf,.docx,.txt,.md,.html,.htm" hidden>'); document.body.appendChild(inp); inp.onchange = async () => { const f = inp.files[0]; inp.remove(); if (!f) return;
+      try { if (/\.pdf$/i.test(f.name)) { initPdfjs(); const doc = await loadPdf(f); const g = await mmPdfRange(doc.numPages, f.name); if (g) mmGenPdf(doc, f.name, '', g); return; }
+        let html; if (/\.docx$/i.test(f.name)) html = (await mammoth.convertToHtml({ arrayBuffer: await f.arrayBuffer() })).value; else if (/\.html?$/i.test(f.name)) html = await f.text(); else html = (await f.text()).split(/\n{2,}/).map(p => '<p>' + esc(p) + '</p>').join('');
+        const d = document.createElement('div'); d.innerHTML = html; const bl = mmBlocks(d); const isLaw = bl.filter(b => /^Art\.?\s*\d/i.test(b.t)).length > 5; const parts = mmSplit(bl, isLaw); const lab = f.name.replace(/\.\w+$/, '');
+        if (parts.length <= 1) return mmGenText(bl.map(b => b.t).join('\n'), { t: 'file', label: lab });
+        const g = await mmPickParts('Mapas de ' + lab, parts, ''); if (g) mmRunJob(lab, g.sel, { label: lab, series: true, src: { t: 'file', label: lab }, jur: g.jur, assunto: lab.slice(0, 60) });
+      } catch (e) { toast('Não foi possível ler o arquivo: ' + e.message, 6000); } }; inp.click(); return; }
+  if (r === 'txt') { const t = await promptBox('Cole o texto para o mapa mental', '', { multiline: true }); if (t && t.trim()) mmGenText(t, { t: 'texto', label: 'Texto colado' }); return; }
+  if (r === 'blank') { const t = await promptBox('Título do mapa', ''); if (!t || !t.trim()) return; const m = { id: uid(), title: t.trim(), ramo: MM.filt.ramo || 'Outros', assunto: MM.filt.assunto || 'Geral', src: { t: 'manual' }, nodes: [mmNode('1. Primeiro tema')], created: Date.now(), updated: Date.now() }; mmData().list[m.id] = m; save('mindmaps'); location.hash = '#/mapas/m/' + m.id; setTimeout(() => mmMoveDialog(m).then(ok => ok && route()), 400); }
+}
+async function mmPickPdf() {
+  const pdfs = CAT.filter(f => f.kind === 'pdf'); if (!pdfs.length) { toast('Nenhum PDF na pasta conectada'); return null; } let pick = null;
+  await modal(`<h3 style="margin-top:0">📄 Escolha o PDF</h3><input type="search" id="ppq" autofocus style="width:100%" placeholder="Buscar pelo nome…"><div id="ppr" class="lres" style="max-height:55vh"></div><div class="acts"><button class="btn" data-close="null">Cancelar</button></div>`,
+    { onOpen(m, close) { const q = $('#ppq', m), r = $('#ppr', m); const f = () => { const t = norm(q.value); r.innerHTML = pdfs.filter(x => norm(x.path).includes(t)).slice(0, 40).map(x => `<div class="row lhit"><span style="flex:1" class="small">${esc(x.name)}<br><span class="muted">${esc(x.path.split('/').slice(0, -1).join(' / '))}</span></span><button class="btn sm" data-p="${esc(x.path)}">Escolher</button></div>`).join('') || '<p class="muted small">Nada encontrado.</p>'; }; q.oninput = f; f(); r.onclick = e => { const b = e.target.closest('[data-p]'); if (b) { pick = pdfs.find(x => x.path === b.dataset.p); close('ok'); } }; } });
+  return pick;
+}
+async function mmPdfRange(n, name) {
+  let get; const r = await modal(`<h3 style="margin-top:0">📄 ${esc(name)}</h3><p class="small muted">${n} páginas</p><div class="mmopts"><label><input type="radio" name="pr" value="all" checked> PDF inteiro (um mapa por capítulo)</label><label><input type="radio" name="pr" value="rng"> Páginas <input type="number" id="prA" min="1" max="${n}" value="1" style="width:70px"> a <input type="number" id="prB" min="1" max="${n}" value="${Math.min(n, 10)}" style="width:70px"></label></div><div class="acts"><button class="btn" data-close="null">Cancelar</button><button class="btn pri" data-close="ok">Continuar</button></div>`,
+    { onOpen(box) { box.querySelectorAll('#prA,#prB').forEach(i => i.onfocus = () => box.querySelector('[value=rng]').checked = true); get = () => box.querySelector('[name=pr]:checked').value === 'all' ? {} : { from: clamp(Math.min(+$('#prA', box).value, +$('#prB', box).value) || 1, 1, n), to: clamp(Math.max(+$('#prA', box).value, +$('#prB', box).value) || 1, 1, n) }; } });
+  return r === 'ok' ? get() : null;
+}
+/* ---- ajustes com IA (mapa inteiro ou um ramo) ---- */
+async function mmAiAdjust(m, node, h) {
+  const scope = node ? 'o ramo “' + mmPlain(node.t).slice(0, 60) + '”' : 'o mapa inteiro'; let get;
+  const pres = node ? ['Aprofunde este ramo com todos os detalhes do texto', 'Simplifique este ramo', 'Acrescente súmulas e julgados relacionados a este ramo', 'Acrescente exemplos e pegadinhas de prova'] : ['Revise o mapa e complete o que faltar do texto', 'Simplifique o mapa, deixando só o essencial', 'Acrescente súmulas e julgados relacionados', 'Reorganize os ramos de forma mais didática'];
+  const r = await modal(`<h3 style="margin-top:0">🤖 Ajustar ${esc(scope)}</h3><div class="row" style="flex-wrap:wrap;gap:6px">${pres.map(p => `<button class="btn sm" data-pre="${esc(p)}">${esc(p)}</button>`).join('')}</div>
+    <label class="f">O que a IA deve fazer?</label><textarea id="aaT" rows="3" style="width:100%" autofocus placeholder="ex.: separe os legitimados em ativos e passivos">${node ? 'Aprofunde este ramo com todos os detalhes do texto' : ''}</textarea>${mmHasKeyHint()}
+    <p class="small muted">Você pode desfazer (↶) se não gostar do resultado.</p><div class="acts"><button class="btn" data-close="null">Cancelar</button><button class="btn pri" data-close="ok">Ajustar</button></div>`,
+    { onOpen(box) { box.onclick = e => { const p = e.target.closest('[data-pre]'); if (p) $('#aaT', box).value = p.dataset.pre; }; get = () => $('#aaT', box).value.trim(); } });
+  if (r !== 'ok') return; const ins = get(); if (!ins) return;
+  let src = ''; try { src = (await DB.get('kv', 'mmsrc:' + m.id)) || ''; } catch { }
+  const strip = n => ({ t: n.t, ...(n.a ? { a: n.a } : {}), ...(n.j ? { j: true } : {}), ...(n.ch.length ? { f: n.ch.map(strip) } : {}) });
+  const cur = node ? strip(node) : { titulo: m.title, nos: m.nodes.map(strip) };
+  const jur = /súmula|julgad|jurisprud/i.test(ins) || m.jur;
+  const prompt = `Este é ${node ? 'um ramo de um mapa mental' : 'um mapa mental'} (JSON):\n${JSON.stringify(cur)}\n\nPEDIDO DO USUÁRIO: ${ins}\n\nDevolva ${node ? 'SOMENTE o ramo ajustado, como objeto JSON {"t":"...","a":"...","f":[...]} (o mesmo formato, com o texto do item principal)' : 'SOMENTE o mapa ajustado, no formato {"titulo":"...","nos":[...]}'}, mantendo o estilo e a marcação.${src ? `\n\nTEXTO DE ORIGEM:\n"""\n${src.slice(0, 300000)}\n"""` : ''}`;
+  const st = toastSticky('🤖 Ajustando o mapa…');
+  try {
+    const res = await gemCall({ contents: [{ role: 'user', parts: [{ text: prompt }] }], json: true, sys: mmSys({ jur, ramo: m.ramo, assunto: m.assunto }), temp: .3, maxTok: 65536 });
+    const o = mmParseObj(res.text); st.remove();
+    if (node) { const nn = mmFromAi([o.t ? o : (o.nos || [])[0]])[0]; if (!nn) throw new Error('resposta vazia'); h.snap(); node.t = nn.t; node.ch = nn.ch; if (nn.a) node.a = nn.a; node.c = false; }
+    else { const ns = mmFromAi(o.nos || []); if (!ns.length) throw new Error('resposta vazia'); h.snap(); m.nodes = ns; if (o.titulo && !m.src?.part) m.title = o.titulo; }
+    await mmVerifyJur(m); h.changed(); toast('Mapa ajustado. Use ↶ para desfazer.');
+  } catch (e) { st.remove(); toast('A IA não conseguiu ajustar: ' + e.message, 6000); }
+}
+document.addEventListener('mousedown', e => { if (e.target.closest && e.target.closest('[data-mmbtn]')) e.preventDefault(); }, true);
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-mmbtn]'); if (!b) return; e.preventDefault(); e.stopPropagation(); mmToolbar(); }, true);
+setInterval(() => { if (MM.jobs.some(j => !j.end)) mmJobsDraw(); }, 3000);
+/* ---- engrenagem e instruções da aba ---- */
+TAB_GROUPS.mapas = 'mapas'; TAB_NAMES.mapas = 'Mapas mentais';
+TAB_CFG.mapas = () => [SX.h('Mapas mentais'), SX.tog('Incluir súmulas e julgados relacionados ao gerar (ficam marcados para conferir)', 'mm.jur', { def: true }), SX.note('Os mapas usam o assistente Gemini (a mesma chave do 🤖). O modelo escolhido lá vale aqui; o Pro é mais completo, o Flash é mais rápido.'), SX_SHARED.ai(),
+  SX.btn('⬇ Exportar todos os mapas (Markdown, num arquivo só)', () => { const ms = mmList().sort((a, b) => (a.ramo + a.assunto).localeCompare(b.ramo + b.assunto, 'pt') || (a.ord ?? 0) - (b.ord ?? 0)); if (!ms.length) return toast('Nenhum mapa'); download(new Blob([ms.map(mmMd).join('\n\n')], { type: 'text/markdown' }), 'Mapas mentais.md'); })];
+TAB_HELP.mapas = [
+  ['Criar com a IA', `Na Legislação, toque em 🧠 na barra de ferramentas: trecho selecionado, capítulo atual ou lei inteira (um mapa por capítulo; você escolhe quais). No leitor de PDF, o mesmo botão oferece trecho selecionado, página atual, um intervalo de páginas ou o PDF inteiro (um mapa por capítulo, pelo sumário do PDF; sem sumário, por blocos de páginas). Selecionando um trecho, o balão também tem 🧠 Mapa. Aqui, ＋ Novo mapa aceita lei, PDF da pasta, arquivo do aparelho (PDF, Word, texto), texto colado ou mapa em branco.`],
+  ['Enquanto gera', `Os mapas são feitos em segundo plano: dá para continuar estudando. O andamento aparece no topo desta aba (e num aviso no canto da tela); cada mapa pronto já entra aqui. Dá para cancelar.`],
+  ['Organização', `Cada mapa novo entra no ramo do direito e no assunto escolhidos pela IA (numa lei inteira, o assunto é a própria lei e os mapas seguem a ordem dos capítulos). Para mudar: no computador, arraste o mapa até o ramo ou assunto à esquerda; no iPad, ⋯ › Mover. O ✎ ao lado de um ramo ou assunto renomeia (e, se o nome já existir, reúne os dois).`],
+  ['Editar', `Toque num item para selecioná-lo: ✎ Editar (ou duplo toque), ＋ Filho, ＋ Irmão, ▲ ▼ para mudar a ordem, ⇤ ⇥ para subir ou descer de nível, ✂ Recortar e 📋 Colar para levar um ramo a outro lugar, ▾ Recolher, 🗑 Apagar. No teclado: Tab (filho), Enter (irmão), F2 (editar), Delete, setas e Ctrl+Z. No editor de texto, as cores: negrito, azul (conceito), vermelho (negação, exceção, pegadinha) e verde (dispositivo legal), além de ✔ e ✗.`],
+  ['Súmulas e julgados', `Quando incluídos, aparecem em roxo com ⚖. A plataforma procura cada um na sua base de julgados: os encontrados ficam “✓ base” (toque para abrir); os demais ficam “⚠ conferir”, porque foram acrescentados pela IA e precisam ser conferidos na fonte oficial. Em ⚖ Procurar na base você liga o item ao julgado certo.`],
+  ['Ajustar com a IA', `🤖 Ajustar com IA trabalha no mapa inteiro ou no ramo selecionado (🤖 Aprofundar): aprofundar, simplificar, acrescentar jurisprudência, reorganizar ou qualquer pedido seu. A IA usa o texto de origem guardado neste aparelho. Se não gostar, ↶ desfaz.`],
+  ['Ver e exportar', `Zoom com − e ＋, pinça no iPad ou Ctrl+roda no computador; o botão com a porcentagem ajusta à largura. § num item abre o artigo da lei ao lado; 📖 Fonte abre o texto de origem. ⬇ Exportar gera imagem (PNG), PDF, Word (.docx) ou Markdown (.md), sempre com os ramos recolhidos abertos.`]
 ];
 
 </script>

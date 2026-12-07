@@ -952,6 +952,7 @@ function buildCatalog(list) {
     return { ...f, name: prettyName(f.path), kind: kindOf(f.path), col, mod, disc: discOfPath(f.path) };
   }).sort((a, b) => a.path.localeCompare(b.path, 'pt', { numeric: true }));
   CATMAP = new Map(CAT.map(f => [f.path, f]));
+  if (typeof ALK !== 'undefined') ALK.catalogChanged(); // PDFs novos ganham vínculos automáticos
 }
 async function rescan(silent = false, pre = null) {
   if (!FS.mode) return;
@@ -1875,6 +1876,7 @@ async function saveDoc() {
   if (!DOC) return; const p = $('#paper'); if (!p) return; const html = p.innerHTML; DOC.dirty = false;
   const prev = await DB.get('docs', DOC.key); const now = Date.now();
   await DB.put('docs', DOC.key, { html, updated: now, title: DOC.title });
+  if (DOC.type === 'lei') ALK.lawEdited(); // texto da lei editado: refaz as remissões
   // versão
   if (html.length < 4e6 && (!prev || !prev.lastVer || now - prev.lastVer > 120000)) {
     const vk = 'ver:' + DOC.key; const vers = (await DB.get('docs', vk)) || []; vers.unshift({ ts: now, html: prev?.html ?? null }); if (prev?.html != null) await DB.put('docs', vk, vers.slice(0, 12));
@@ -2111,6 +2113,7 @@ function flattenLaws() {
   walk(LAWS.tree, []);
   for (const u of Object.values(D.userlaws)) flat.push({ key: 'u:' + u.id, url: u.url || '', name: u.name, folder: u.folder || 'Minhas leis', sub: '', tags: u.tags || [], disc: discOf(u.folder + ' ' + u.name), origin: 'user', id: u.id });
   LAWS.flat = flat; LAWS.count = flat.length;
+  if (typeof ALK !== 'undefined') ALK.lawsChanged(); // lei incluída/renomeada/excluída: refaz os vínculos automáticos
 }
 async function ensureTexts() {
   if (LAWS.texts) return LAWS.texts;
@@ -2169,7 +2172,7 @@ function viewLeis(v, arg, params) {
   $('#lq').oninput = debounce(draw, 200);
   $('#ltags').onclick = e => { const b = e.target.closest('[data-t]'); if (!b) return; tag = b.dataset.t; $$('#ltags button').forEach(x => x.classList.toggle('on', x === b)); draw(); };
   $('#lnew').onclick = addLawDialog;
-  $('#limp').onchange = async e => { let n = 0; for (const f of e.target.files) { try { const o = JSON.parse(await f.text()); for (const k in o) { await DB.put('cache', 'lawtext:' + k, o[k]); if (o[k].alias) await DB.put('cache', 'lawtext:' + o[k].alias, o[k]); n++; } } catch { toast('Arquivo inválido: ' + f.name); } } toast(n + ' textos de leis importados'); draw(); };
+  $('#limp').onchange = async e => { let n = 0; for (const f of e.target.files) { try { const o = JSON.parse(await f.text()); for (const k in o) { await DB.put('cache', 'lawtext:' + k, o[k]); if (o[k].alias) await DB.put('cache', 'lawtext:' + o[k].alias, o[k]); n++; } } catch { toast('Arquivo inválido: ' + f.name); } } toast(n + ' textos de leis importados'); draw(); ALK.lawEdited(); };
   draw();
   $('#llist').addEventListener('click', async e => {
     const mb = e.target.closest('[data-lmenu]'); if (mb) { e.stopPropagation(); return lawMenu(mb.dataset.lmenu); }
@@ -3111,12 +3114,12 @@ window.addEventListener('DOMContentLoaded', boot);
 /* ---- Perfil: vínculos automáticos ---- */
 function alkCard(v) {
   const box = el(`<div class="card" style="margin-top:14px"><h3 style="margin-top:0">🔗 Vínculos automáticos</h3>
-    <p class="small muted">Criados a partir das citações explícitas: julgados ↔ artigos de lei, remissões entre artigos de lei, páginas de PDF ↔ leis e julgados, precedentes do Radar ↔ julgados e artigos. Aparecem iguais aos que você cria à mão. Se apagar um deles (✕), ele não volta.</p>
+    <p class="small muted">Criados a partir das citações explícitas: julgados ↔ artigos de lei, remissões entre artigos de lei, páginas de PDF ↔ leis e julgados, precedentes do Radar ↔ julgados e artigos. Aparecem iguais aos que você cria à mão. Se apagar um deles (✕), ele não volta. Conteúdo novo entra sozinho: PDF novo na pasta é processado em segundo plano (pelo Google Drive, só quando são poucos; os demais, ao abrir), lei incluída ou com texto editado refaz as remissões, e julgado novo ou editado na base é vinculado em seguida — inclusive aos PDFs e leis que já o citavam.</p>
     <div id="alkst" class="small"></div>
     <div class="row" style="margin-top:10px"><button class="btn" id="alkupd">Atualizar leis e julgados</button><button class="btn" id="alkpdf">Processar todos os PDFs</button><button class="btn" id="alkstop" hidden>Parar</button></div>
     <div class="prog" id="alkbar" style="margin-top:10px" hidden><i style="width:0%"></i></div><div class="small muted" id="alkmsg" style="margin-top:6px"></div></div>`);
   v.appendChild(box);
-  const st = () => { const s = ALK.stats(); $('#alkst', box).innerHTML = `Julgados ↔ leis: <b>${(s.jur || 0).toLocaleString('pt-BR')}</b> · remissões entre leis: <b>${(s.laws || 0).toLocaleString('pt-BR')}</b> · PDFs: <b>${(s.pdf || 0).toLocaleString('pt-BR')}</b> · Radar: <b>${(s.radar || 0).toLocaleString('pt-BR')}</b> · seus vínculos manuais: <b>${LK.items().length}</b>`; };
+  const st = () => { const s = ALK.stats(); const pend = ALK.pending ? ` · PDFs na fila: <b>${ALK.pending}</b>` : ''; $('#alkst', box).innerHTML = `Julgados ↔ leis: <b>${(s.jur || 0).toLocaleString('pt-BR')}</b> · remissões entre leis: <b>${(s.laws || 0).toLocaleString('pt-BR')}</b> · PDFs: <b>${(s.pdf || 0).toLocaleString('pt-BR')}</b> · Radar: <b>${(s.radar || 0).toLocaleString('pt-BR')}</b> · seus vínculos manuais: <b>${LK.items().length}</b>${pend}`; };
   st();
   $('#alkupd', box).onclick = async () => { $('#alkmsg', box).textContent = 'Atualizando…'; await ALK.runLaws(true); await ALK.runJur(true); LK.rebuild(); st(); $('#alkmsg', box).textContent = 'Pronto.'; };
   $('#alkpdf', box).onclick = async () => {
@@ -5349,7 +5352,7 @@ async function markDeleted(ids) { ids.forEach(i => DELETED.add(i)); await DB.set
     DB.getRec = id => DB.mem ? Promise.resolve(DB.mem.recs.get(id)) : new Promise(res => { const rq = DB.db.transaction('recs').objectStore('recs').get(id); rq.onsuccess = () => res(rq.result); rq.onerror = () => res(undefined); });
   }
   function changed(ids, isDel) {
-    jxScheduleSave(); clearTimeout(changed.t); changed.t = setTimeout(() => { if (typeof ALK !== 'undefined') ALK.runJur(); }, 8000);
+    jxScheduleSave(); FX = null; if (typeof ALK !== 'undefined') ALK.jurChanged(); // julgado novo/editado: refaz os vínculos automáticos
     if (typeof splitPost === 'function' && ids.length <= 500) splitPost({ t: 'jxrec', ids, del: !!isDel });
   }
   // registros alterados na outra tela (mesmo banco de dados do navegador)
@@ -5358,6 +5361,7 @@ async function markDeleted(ids) { ids.forEach(i => DELETED.add(i)); await DB.set
     if (isDel) { DELETED = new Set((await DB.get('deleted')) || []); ids.forEach(id => BYID.delete(id)); RECS = RECS.filter(r => BYID.has(r.id)); }
     else for (const id of ids) { const r = await DB.getRec(id); if (!r) continue; const l = BYID.get(id); if (l) { Object.keys(l).forEach(k => delete l[k]); Object.assign(l, r); } else { RECS.push(r); BYID.set(id, r); } IDX.delete(id); }
     computeDups(); render(); if (ST.open && BYID.has(ST.open) && !ST.edit) renderDrawer();
+    FX = null; if (typeof ALK !== 'undefined') ALK.jurChanged();
     if (!PANE) jxScheduleSave();
   }
 
@@ -5401,7 +5405,7 @@ async function markDeleted(ids) { ids.forEach(i => DELETED.add(i)); await DB.set
       for (const id of o.deleted || []) { if (DELETED.has(id)) continue; DELETED.add(id); if (BYID.has(id)) { await DB.del(id); BYID.delete(id); n++; } }
     } finally { DB.quiet--; }
     RECS = RECS.filter(r => BYID.has(r.id)); await DB.set('deleted', [...DELETED]); await DB.set('chgApplied', o.exportadoEm);
-    if (n) { computeDups(); render(); }
+    if (n) { computeDups(); render(); FX = null; if (typeof ALK !== 'undefined') ALK.jurChanged(); }
     return n;
   }
   async function jxSaveBase() {
@@ -6773,7 +6777,7 @@ SR.addEventListener('click',ev=>{
 // precedentes do Radar ↔ base de julgados e artigos de lei (vínculos automáticos)
 let RXMAP=null;
 (async()=>{try{if(!LAWS.flat)await loadLaws().catch(()=>{});const all=[];Object.values(PREC).forEach(P=>(P.itens||[]).forEach(it=>all.push(it)));
-  const sig=ALK_V+'|'+all.length+'|'+(LAWS.flat?LAWS.flat.length:0);const c=await DB.get('cache','alk:radar');
+  await JX.allRecs();const sig=ALK_V+'|'+all.length+'|'+(LAWS.flat?LAWS.flat.length:0)+'|'+JX.count;const c=await DB.get('cache','alk:radar');
   if(c&&c.sig===sig&&c.map){RXMAP=c.map;LK.setAuto('radar',c.links);return}
   RXMAP=await ALK.runRadar(all,k=>platLawFor(LEIS[k]));const cc=await DB.get('cache','alk:radar');if(cc){cc.sig=sig;await DB.put('cache','alk:radar',cc)}
 }catch(e){console.warn('radar vínculos',e)}})();
@@ -6864,7 +6868,12 @@ const LK = {
         let l;
         if (kind === 'jur' || kind === 'radar') l = { a: { t: 'jur', id: r[0] }, b: { t: 'lei', key: r[1], art: r[2] } };
         else if (kind === 'laws') l = { a: { t: 'lei', key: r[0], art: r[1] }, b: { t: 'lei', key: r[2], art: r[3] } };
-        else if (kind.startsWith('pdf:')) { const a = { t: 'pdf', path: kind.slice(4), page: r[0], rect: r[3] ? [r[1], r[2], r[3], r[4]] : undefined }; l = { a, b: r[5] === 'L' ? { t: 'lei', key: r[6], art: r[7] } : { t: 'jur', id: r[6] } }; }
+        else if (kind.startsWith('pdf:')) {
+          // referências cruas: a lei ou o julgado pode ter sido incluído depois do processamento do PDF
+          const a = { t: 'pdf', path: kind.slice(4), page: r[0], rect: r[3] ? [r[1], r[2], r[3], r[4]] : undefined };
+          if (r[5] === 'L') { const key = ALK.resolveLaw(r[6]); if (!key) continue; l = { a, b: { t: 'lei', key, art: r[7] } }; }
+          else { for (const id of ALK.resolveJur(r[6]).slice(0, 3)) { const lj = { a, b: { t: 'jur', id }, id: 'a' + kind.length + '.' + (n++), auto: kind }; add(lj); } continue; }
+        }
         else continue;
         l.id = 'a' + kind.length + '.' + (n++); l.auto = kind; add(l);
       }
@@ -7122,7 +7131,7 @@ window.addEventListener('resize', debounce(() => LK.docDraw(), 250));
    - páginas de PDF ↔ artigos de lei e julgados;  - precedentes do Radar → julgados da base e artigos de lei.
    Citação vaga ("o artigo anterior", "a lei", sem número) fica de fora. Os resultados ficam no próprio aparelho
    (cache do navegador) e os dos PDFs também em _plataforma/vinculos_pdfs.json, para o iPad aproveitar. */
-const ALK_V = 3;
+const ALK_V = 4;
 const ALK_CF = { t: 'CF' };
 const ALK_ABBR = [
   [/^(CF|CR|CRFB|CF\/88|CRFB\/88|Constitui[çc][ãa]o(?: Federal| da Rep[úu]blica)?(?: de 1988)?)$/i, ALK_CF],
@@ -7156,6 +7165,31 @@ const ALK = {
     const id = ref.t === 'CF' ? 'CF' : ref.n + '/' + (ref.y || ''); if (ALK.lawCache.has(id)) return ALK.lawCache.get(id);
     const k = platLawFor(ref.t === 'CF' ? { t: 'CF' } : { n: ref.n, y: ref.y }); ALK.lawCache.set(id, k); return k;
   },
+  lawRefOf(m, ctxKey) { // referência crua da lei citada: 'k:<chave>' | 'CF' | 'n:<número>/<ano>'
+    if (!m || m[1]) return ctxKey ? 'k:' + ctxKey : null;
+    if (m[2]) return 'n:' + String(m[3]).replace(/\./g, '') + '/' + (ALK.yearFix(m[4] || m[5]) || '');
+    if (m[6]) { const nm = m[6].trim(); for (const [re, ref] of ALK_ABBR) if (re.test(nm)) return ref.t === 'CF' ? 'CF' : 'n:' + ref.n + '/' + ref.y; }
+    return null;
+  },
+  memo: { law: new Map(), jur: new Map() },
+  memoReset(which) { if (!which || which === 'law') { ALK.memo.law.clear(); ALK.lawCache.clear(); } if (!which || which === 'jur') ALK.memo.jur.clear(); },
+  resolveLaw(ref) {
+    if (!ref) return null; if (ALK.memo.law.has(ref)) return ALK.memo.law.get(ref);
+    let k = null; if (ref.startsWith('k:')) k = ref.slice(2); else if (ref === 'CF') k = ALK.lawKey(ALK_CF); else { const m = ref.match(/^n:(\d+)\/(\d*)$/); if (m) k = ALK.lawKey({ n: +m[1], y: m[2] ? +m[2] : null }); }
+    ALK.memo.law.set(ref, k); return k;
+  },
+  resolveJur(q) { // 'p:CLASSE|número' | 's:STJ|611' | 'sv:5' | 't:RG|1234'
+    if (ALK.memo.jur.has(q)) return ALK.memo.jur.get(q);
+    if (!JX.count) return []; // base ainda não carregada: resolve depois
+    let r = []; const [t, v] = [q.slice(0, q.indexOf(':')), q.slice(q.indexOf(':') + 1)];
+    try {
+      if (t === 'p') { const [c, n] = v.split('|'); r = JX.find({ proc: c, n }); }
+      else if (t === 's') { const [tr, n] = v.split('|'); r = JX.find({ sum: +n, trib: tr }); }
+      else if (t === 'sv') r = JX.find({ sum: +v, sv: true });
+      else if (t === 't') { const [k, n] = v.split('|'); r = JX.find({ tema: +n, kind: k || null }); }
+    } catch { r = []; }
+    ALK.memo.jur.set(q, r); return r;
+  },
   lawFromMatch(m, ctxKey) {
     if (!m) return ctxKey || null;
     if (m[1]) return ctxKey || null; // "desta Lei", "deste Código"
@@ -7182,17 +7216,18 @@ const ALK = {
       const tail = text.slice(m.index + m[0].length, m.index + m[0].length + 120);
       const cut = tail.search(/\barts?\.\s*\d/i); const t2 = cut >= 0 ? tail.slice(0, cut) : tail;
       const lm = t2.match(ALK_RE_LAW);
-      const key = ALK.lawFromMatch(lm, ctxKey); if (!key) continue;
-      for (const a of ALK.artsOf(m[1])) out.push({ i: m.index, key, art: a });
+      const ref = ALK.lawRefOf(lm, ctxKey); if (!ref) continue;
+      const key = ALK.resolveLaw(ref);
+      for (const a of ALK.artsOf(m[1])) out.push({ i: m.index, key, ref, art: a });
     }
     return out;
   },
   // citações de julgados: [{i, ids:[...]}]
-  jurCites(text) {
+  jurCites(text) { // referências cruas a julgados: [{i, q}]
     const out = []; let m;
-    ALK_RE_JUR.lastIndex = 0; while ((m = ALK_RE_JUR.exec(text))) { const ids = JX.find({ proc: m[1], n: m[2] }); if (ids.length) out.push({ i: m.index, ids }); }
-    ALK_RE_SUM.lastIndex = 0; while ((m = ALK_RE_SUM.exec(text))) { const ids = JX.find({ sum: +m[2], sv: !!m[1], trib: m[3] }); if (ids.length) out.push({ i: m.index, ids }); }
-    ALK_RE_TEMA.lastIndex = 0; while ((m = ALK_RE_TEMA.exec(text))) { const w = (m[3] || '').toLowerCase(); const kind = /stf|repercuss/.test(w) ? 'RG' : /stj|repetitiv/.test(w) ? 'REP' : null; const ids = JX.find({ tema: +m[1].replace(/\./g, ''), kind }); if (ids.length) out.push({ i: m.index, ids }); }
+    ALK_RE_JUR.lastIndex = 0; while ((m = ALK_RE_JUR.exec(text))) out.push({ i: m.index, q: 'p:' + m[1].toUpperCase().replace(/S$/, '') + '|' + m[2].replace(/\D/g, '') });
+    ALK_RE_SUM.lastIndex = 0; while ((m = ALK_RE_SUM.exec(text))) { if (m[1]) out.push({ i: m.index, q: 'sv:' + m[2] }); else if (m[3]) out.push({ i: m.index, q: 's:' + m[3].toUpperCase() + '|' + m[2] }); }
+    ALK_RE_TEMA.lastIndex = 0; while ((m = ALK_RE_TEMA.exec(text))) { const w = (m[3] || '').toLowerCase(); const kind = /stf|repercuss/.test(w) ? 'RG' : /stj|repetitiv/.test(w) ? 'REP' : ''; out.push({ i: m.index, q: 't:' + kind + '|' + m[1].replace(/\D/g, '') }); }
     return out;
   },
   /* ---- cache no navegador ---- */
@@ -7210,7 +7245,7 @@ const ALK = {
       for (let i = 0; i < recs.length; i++) {
         const r = recs[i]; const t = [r.ementa || r.titulo || '', ...(r.explicacao || [])].join('\n');
         const seen = new Set();
-        for (const x of ALK.lawCites(t, null)) { const s = x.key + '|' + x.art; if (seen.has(s)) continue; seen.add(s); links.push([r.id, x.key, x.art]); }
+        for (const x of ALK.lawCites(t, null)) { if (!x.key) continue; const s = x.key + '|' + x.art; if (seen.has(s)) continue; seen.add(s); links.push([r.id, x.key, x.art]); }
         if (i % 800 === 799) await sleep(0);
       }
       await ALK.cachePut('jur', { sig, links }); LK.setAuto('jur', links);
@@ -7222,12 +7257,13 @@ const ALK = {
     try {
       if (!LAWS.flat) return;
       const files = (D.catalog.files || []).filter(f => /^(_plataforma\/)?(LEGIS_textos_.*|leis_textos.*)\.json$/i.test(f.path));
-      const sig = ALK_V + '|' + LAWS.flat.length + '|' + files.map(f => f.path + ':' + (f.size || 0)).join(',');
+      const sig = ALK_V + '|' + LAWS.flat.length + '|' + LAWS.flat.map(l => l.key.length).reduce((a, b) => a + b, 0) + '|' + files.map(f => f.path + ':' + (f.size || 0)).join(',') + '|' + (ALK.lawEdits || 0);
       const c = await ALK.cacheGet('laws');
       if (!force && c && c.sig === sig) { LK.setAuto('laws', c.links); return; }
       const texts = await ensureTexts(); const links = []; const dp = new DOMParser();
       for (const l of LAWS.flat) {
-        const t = texts[l.key]; if (!t || !t.html) continue;
+        const ed = await DB.get('docs', 'lei:' + l.key).catch(() => null);
+        const t = ed && ed.html ? ed : (texts[l.key] || await lawOriginal(l.key).catch(() => null)); if (!t || !t.html) continue;
         const doc = dp.parseFromString('<div>' + t.html + '</div>', 'text/html');
         doc.querySelectorAll('strike,s,del').forEach(n => n.remove());
         let cur = null; const seen = new Set(); let np = 0;
@@ -7239,6 +7275,7 @@ const ALK = {
           if (!cur) continue;
           const body = h ? tx.slice(h[0].length) : tx;
           for (const x of ALK.lawCites(body, l.key)) {
+            if (!x.key) continue;
             if (x.key === l.key && LK.normArt(x.art) === cur) continue;
             const s = cur + '>' + x.key + '|' + x.art; if (seen.has(s)) continue; seen.add(s);
             links.push([l.key, cur, x.key, x.art]);
@@ -7259,8 +7296,8 @@ const ALK = {
       return [Math.round(tx[4]), Math.round(tx[5] - fh), Math.round(Math.max(20, (it.width || 40) * vp.scale)), Math.round(fh * 1.2)]; };
     const flat = s.replace(/-\n(?=\p{Ll})/gu, '  ').replace(/\n/g, ' ');
     const cites = [];
-    for (const x of ALK.lawCites(flat, null)) cites.push([n, ...(rectAt(x.i) || [0, 0, 0, 0]), 'L', x.key, x.art]);
-    for (const x of ALK.jurCites(flat)) for (const id of x.ids.slice(0, 4)) cites.push([n, ...(rectAt(x.i) || [0, 0, 0, 0]), 'J', id]);
+    for (const x of ALK.lawCites(flat, null)) cites.push([n, ...(rectAt(x.i) || [0, 0, 0, 0]), 'L', x.ref, x.art]);
+    for (const x of ALK.jurCites(flat)) cites.push([n, ...(rectAt(x.i) || [0, 0, 0, 0]), 'J', x.q]);
     return cites;
   },
   fileSig(f) { return String(f.size || 0); }, // só o tamanho: a data muda entre o computador e o Drive
@@ -7268,7 +7305,6 @@ const ALK = {
     // f: item do catálogo; pdf: documento pdf.js já aberto
     const sigf = ALK_V + '|' + ALK.fileSig(f);
     const c = await ALK.cacheGet('pdf:' + f.path); if (c && c.sig === sigf) { LK.setAuto('pdf:' + f.path, c.cites); return c.cites.length; }
-    await JX.allRecs();
     const cites = []; const seen = new Set();
     for (let n = 1; n <= pdf.numPages; n++) {
       for (const x of await ALK.pdfPage(pdf, n)) { const k = x[0] + '|' + x.slice(5).join('|'); if (seen.has(k)) continue; seen.add(k); cites.push(x); }
@@ -7288,8 +7324,11 @@ const ALK = {
     } catch (e) { console.warn('vínculos automáticos (PDF)', e); } finally { delete ALK.running['pdf:' + f.path]; }
   },
   async batchPdfs(onProg, stop) {
+    ALK.running.batch = true; try { return await ALK._batch(onProg, stop); } finally { ALK.running.batch = false; }
+  },
+  async _batch(onProg, stop) {
     const list = CAT.filter(f => f.kind === 'pdf'); let done = 0, made = 0;
-    initPdfjs(); await JX.allRecs();
+    initPdfjs();
     for (const f of list) {
       if (stop && stop.stop) break;
       try {
@@ -7308,18 +7347,17 @@ const ALK = {
   // resultados dos PDFs na pasta (o iPad aproveita o que o computador processou)
   schedulePdfSave() { clearTimeout(ALK.pdfSave); ALK.pdfSave = setTimeout(() => ALK.savePdfFile().catch(() => { }), 8000); },
   async savePdfFile() {
-    if (!FS.writable()) return; const all = await DB.entries('cache', 'alk:pdf:'); const keys = []; const kix = new Map(); const files = {};
-    const K = k => { if (!kix.has(k)) { kix.set(k, keys.length); keys.push(k); } return kix.get(k); };
-    for (const [k, v] of all) files[k.slice(8)] = { sig: v.sig, c: v.cites.map(x => x[5] === 'L' ? [...x.slice(0, 6), K(x[6]), x[7]] : x) };
-    await FS.writeFile('_plataforma/vinculos_pdfs.json', new Blob([JSON.stringify({ v: ALK_V, savedAt: Date.now(), keys, files })], { type: 'application/json' }));
+    if (!FS.writable()) return; const all = await DB.entries('cache', 'alk:pdf:'); const files = {};
+    for (const [k, v] of all) files[k.slice(8)] = { sig: v.sig, c: v.cites };
+    await FS.writeFile('_plataforma/vinculos_pdfs.json', new Blob([JSON.stringify({ v: ALK_V, savedAt: Date.now(), files })], { type: 'application/json' }));
   },
   async loadPdfFile() {
     let o; try { o = JSON.parse(await FS.readText('_plataforma/vinculos_pdfs.json')); } catch { return 0; }
     if (!o || o.v !== ALK_V || !o.files) return 0; let n = 0;
     for (const [path, x] of Object.entries(o.files)) {
       const f = CATMAP && CATMAP.get ? CATMAP.get(path) : CAT.find(y => y.path === path); if (!f || x.sig !== ALK_V + '|' + ALK.fileSig(f)) continue;
-      const cites = x.c.map(c => c[5] === 'L' ? [...c.slice(0, 6), o.keys[c[6]], c[7]] : c);
-      await ALK.cachePut('pdf:' + path, { sig: x.sig, cites }); n++;
+      const c = await ALK.cacheGet('pdf:' + path); if (c && c.sig === x.sig) continue;
+      await ALK.cachePut('pdf:' + path, { sig: x.sig, cites: x.c }); n++;
     }
     return n;
   },
@@ -7345,12 +7383,55 @@ const ALK = {
     if (ALK.started) return; ALK.started = true;
     try {
       if (!LAWS.flat) await loadLaws().catch(() => { });
+      ALK.lawEdits = (await ALK.cacheGet('lawEdits')) || 0;
+      await JX.allRecs().catch(() => []); ALK.memoReset('jur');
       for (const k of ['jur', 'laws', 'radar']) { const c = await ALK.cacheGet(k); if (c) LK.setAuto(k, c.links, true); }
       await ALK.loadPdfCache();
       if (FS.mode) { const n = await ALK.loadPdfFile(); if (n) await ALK.loadPdfCache(); }
       await sleep(1500); await ALK.runLaws(); await sleep(500); await ALK.runJur();
+      ALK.queuePdfs();
     } catch (e) { console.warn('vínculos automáticos', e); }
   },
+  /* ---- conteúdo novo: PDFs, leis e julgados ---- */
+  async pendingPdfs() {
+    const out = [];
+    for (const f of CAT.filter(f => f.kind === 'pdf')) { const c = await ALK.cacheGet('pdf:' + f.path); if (!(c && c.sig === ALK_V + '|' + ALK.fileSig(f))) out.push(f); }
+    return out;
+  },
+  // processa em segundo plano os PDFs ainda sem vínculos (no computador, todos; pelo Google Drive, só se forem poucos, para não baixar a pasta inteira)
+  async queuePdfs() {
+    if (ALK.running.queue || !FS.mode) return; ALK.running.queue = true;
+    try {
+      const list = await ALK.pendingPdfs(); ALK.pending = list.length; if (!list.length) return;
+      if (FS.mode !== 'handle' && list.length > 12) return;
+      initPdfjs();
+      for (const f of list) {
+        if (ALK.running.batch) break;
+        while (document.hidden) await sleep(2000);
+        await ALK.ensurePdf(f); ALK.pending--; await sleep(400);
+      }
+      await ALK.savePdfFile().catch(() => { });
+    } finally { ALK.running.queue = false; }
+  },
+  // catálogo relido (arquivos novos, removidos ou alterados na pasta)
+  catalogChanged() {
+    if (!ALK.started) return;
+    const tf = (D.catalog.files || []).filter(f => /^(_plataforma\/)?(LEGIS_textos_.*|leis_textos.*)\.json$/i.test(f.path)).map(f => f.path + ':' + (f.size || 0)).join(',');
+    if (ALK.textSig != null && tf !== ALK.textSig) { LAWS.texts = null; LAWS.textsLoading = null; ALK.lawsChanged(); }
+    ALK.textSig = tf;
+    clearTimeout(ALK.qT); ALK.qT = setTimeout(() => ALK.queuePdfs(), 5000);
+  },
+  // lista de leis mudou (lei incluída, renomeada, excluída, textos importados) ou o texto de uma lei foi editado
+  lawsChanged() {
+    if (!ALK.started) return;
+    clearTimeout(ALK.lT); ALK.lT = setTimeout(async () => { ALK.memoReset('law'); await ALK.runLaws(true); await ALK.runJur(); LK.rebuild(); LK.refresh(); }, 4000);
+  },
+  // julgados incluídos, editados ou excluídos na base
+  jurChanged() {
+    if (!ALK.started) return;
+    clearTimeout(ALK.jT); ALK.jT = setTimeout(async () => { ALK.memoReset('jur'); await ALK.runJur(); LK.rebuild(); LK.refresh(); }, 6000);
+  },
+  lawEdited() { ALK.lawEdits = Date.now(); ALK.cachePut('lawEdits', ALK.lawEdits); ALK.lawsChanged(); },
   stats() { const s = {}; for (const [k, v] of Object.entries(LK.autoSets)) { const g = k.startsWith('pdf:') ? 'pdf' : k; s[g] = (s[g] || 0) + v.length; } return s; }
 };
 

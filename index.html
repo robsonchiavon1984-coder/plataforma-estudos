@@ -625,6 +625,23 @@ input.sw:checked{background:var(--acc)}input.sw:checked::after{left:21px}
 .hitem{border-top:1px solid var(--line)}.hitem>summary{padding:9px 0;cursor:pointer;font-weight:600;font-size:14px;min-height:36px}
 .hitem p{margin:0 0 10px;text-align:justify;line-height:1.55;font-size:14px}
 #pguia .hitem:first-of-type{border-top:0}
+.hpresets{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:4px 0 10px}
+.hwrow{border:1px solid var(--line);border-radius:12px;margin:6px 0;background:var(--panel2)}.hwrow.off{opacity:.55}
+.hwtop{display:flex;align-items:center;gap:6px;padding:8px 10px}
+.hwname{flex:1;min-width:0;display:flex;flex-direction:column}.hwname b{font-size:14px}.hwname .small{line-height:1.3}
+.hwtop select{max-width:110px;font-size:13px;padding:6px}
+.hwopts{padding:0 12px 8px;border-top:1px solid var(--line)}
+.hlinks{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.hlink{padding:9px 14px;border-radius:12px;border:1px solid var(--line);background:var(--panel2);text-decoration:none;color:inherit;font-size:14px;min-height:40px;display:flex;align-items:center}
+.hlink:hover{border-color:var(--acc)}
+.cfgcol.hl{grid-template-columns:1fr auto auto auto}
+.wkbars{display:flex;gap:6px;align-items:flex-end;height:110px;margin-top:8px}
+.wkb{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;height:100%}.wkb span{font-size:11px;color:var(--muted)}.wkb.today span{color:var(--acc);font-weight:700}
+.wkt{flex:1;width:100%;position:relative;background:var(--panel2);border-radius:6px;overflow:hidden}
+.wkt i{position:absolute;left:0;right:0;bottom:0;border-radius:6px 6px 0 0}.wkt i.p{background:color-mix(in srgb,var(--acc) 25%,transparent)}.wkt i.d{background:var(--acc);left:22%;right:22%}
+.chkgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:2px 12px}
+.cfgfoot{display:flex;flex-direction:column;gap:8px}
+@media (max-width:520px){.hwtop{flex-wrap:wrap}}
 </style></head>
 <body><div style="padding:40px;font-family:sans-serif">Carregando a plataforma…</div>
 <script>/**
@@ -1138,7 +1155,7 @@ function shell() {
   document.body.innerHTML = `<div class="app">
   <aside class="side ${D.settings.sideOpen ? '' : 'col'}" id="side">
     <div class="brand"><div class="logo">⚖</div><span>Estudos · Robson</span></div>
-    <nav class="nav" id="nav">${NAV.map(n => n === '-' ? '<div class="sep"></div>' : `<a href="#/${n[0]}" data-r="${n[0]}" title="${n[2]}"><span class="ico">${n[1]}</span><span>${n[2]}</span>${n[0] === 'flashcards' ? '<span class="badge" id="fcdue" style="display:none"></span>' : ''}</a>`).join('')}</nav>
+    <nav class="nav" id="nav">${navHTML()}</nav>
     <div class="sidefoot"><label><input type="checkbox" id="sideToggle" ${D.settings.sideOpen ? 'checked' : ''}> <span>Menu sempre aberto</span></label></div>
   </aside>
   <div class="main">
@@ -1175,7 +1192,10 @@ function shell() {
   $('#gsearch').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.value.trim()) location.hash = '#/busca/' + encodeURIComponent(e.target.value.trim()); });
   applySettings(); updateTopChips();
 }
+function navHTML() { return NAV.filter(n => n === '-' || ['hoje', 'perfil'].includes(n[0]) || !(D.settings.navHide || {})[n[0]]).map(n => n === '-' ? '<div class="sep"></div>' : `<a href="#/${n[0]}" data-r="${n[0]}" title="${n[2]}"><span class="ico">${n[1]}</span><span>${n[2]}</span>${n[0] === 'flashcards' ? '<span class="badge" id="fcdue" style="display:none"></span>' : ''}</a>`).join(''); }
+const TOP_BTNS = [['addBtn', '＋ Adicionar'], ['xpchip', 'XP, sequência e nível'], ['aiBtn', '🤖 Assistente Gemini'], ['webBtn', '🌐 Pesquisa ao lado'], ['splitBtn', '◫ Dividir a tela'], ['ttsBtn', '🔊 Leitor em voz'], ['bellBtn', '🔔 Avisos'], ['darkBtn', '🌙 Modo noturno']];
 function applySettings() {
+  for (const [id] of TOP_BTNS) { const b = document.getElementById(id); if (b) b.style.display = (D.settings.topHide || {})[id] ? 'none' : ''; }
   document.body.classList.toggle('dark', !!D.settings.dark);
   document.documentElement.style.setProperty('--acc', D.settings.accent || '#5f9e1d');
   document.documentElement.style.setProperty('--fs', (D.settings.fs || 15) + 'px');
@@ -1215,7 +1235,7 @@ function route() {
   if (viewCleanup) { try { viewCleanup(); } catch (e) { console.warn(e); } viewCleanup = null; }
   if (typeof SIMT !== 'undefined' && SIMT) { clearInterval(SIMT); SIMT = null; }
   closePopups(); if (document.body.classList.contains('focus')) toggleFocus(false);
-  const h = decodeURI(location.hash || '#/hoje').slice(2); const [path, qs] = h.split('?'); const parts = path.split('/');
+  const h = decodeURI(location.hash || ('#/' + (D.settings.startPage || 'hoje'))).slice(2); const [path, qs] = h.split('?'); const parts = path.split('/');
   const params = Object.fromEntries(new URLSearchParams(qs || ''));
   const r = parts[0] || 'hoje'; const arg = parts.slice(1).map(decodeURIComponent).join('/');
   $$('#nav a').forEach(a => a.classList.toggle('on', a.dataset.r === r || (r === 'col' && a.dataset.r === 'biblioteca') || (r === 'lei' && a.dataset.r === 'leis') || (r === 'nota' && a.dataset.r === 'notas') || (r === 'simulado' && a.dataset.r === 'simulados')));
@@ -8282,7 +8302,7 @@ async function gBuildUnits(c, onMsg) {
 function planNew(type, name) {
   const id = uid();
   return { id, type, name: name || PTYPES[type].t, color: planNextColor(), on: true, created: Date.now(), src: {}, units: [], udone: {}, plan: [], overrides: {},
-    cfg: { start: today(), end: '', dist: 'tempo', pace: type === 'lei' ? 'qtd' : 'tempo', order: type === 'edital' || type === 'video' ? 'rot' : 'seq', tmin: type === 'inc' ? 30 : 60, pmin: 3, gpd: 2, week: type === 'lei' ? [0, 60, 60, 60, 60, 60, 60] : [0, 90, 90, 90, 90, 90, 60], gdays: {}, gorder: [], pph: 9, aph: 30, jmin: 4, speed: 1, extra: 0, bmin: 30 } };
+    cfg: { start: today(), end: '', dist: (D.settings.cronoDef || {}).dist || 'tempo', pace: type === 'lei' ? 'qtd' : 'tempo', order: type === 'edital' || type === 'video' ? 'rot' : 'seq', tmin: type === 'inc' ? 30 : 60, pmin: 3, gpd: 2, week: type === 'lei' ? [0, 60, 60, 60, 60, 60, 60] : ((D.settings.cronoDef || {}).week || [0, 90, 90, 90, 90, 90, 60]).slice(), gdays: {}, gorder: [], pph: 9, aph: 30, jmin: 4, speed: 1, extra: 0, bmin: 30 } };
 }
 
 /* ===================== metas de todos os cronogramas ===================== */
@@ -9104,13 +9124,13 @@ function agContinue(el) {
 }
 /* ---- metas de hoje (todos os cronogramas) ---- */
 function agTodayCard(el) {
-  const all = plTodayMetas(); const tot = all.reduce((a, x) => a + (x.m.min || 0), 0); const dn = all.filter(x => x.m.done).length;
+  const all = plTodayMetas(); const tot = all.reduce((a, x) => a + (x.m.min || 0), 0); const dn = all.filter(x => x.m.done).length; const showDone = hOpt('metas', 'done', true), grp = hOpt('metas', 'group', true); const vis = all.filter(x => showDone || !x.m.done);
   const done = all.filter(x => x.m.done).reduce((a, x) => a + (x.m.min || 0), 0);
-  const byP = new Map(); for (const x of all) { if (!byP.has(x.c.id)) byP.set(x.c.id, []); byP.get(x.c.id).push(x); }
+  const byP = new Map(); for (const x of vis) { if (!byP.has(x.c.id)) byP.set(x.c.id, []); byP.get(x.c.id).push(x); }
   const ps = planList();
   el.innerHTML = `<div class="card"><div class="row"><h3 style="margin:0">📅 Metas de hoje</h3><span class="small muted">${WDL[new Date().getDay()]}, ${fmtD(today())}</span><span class="spacer"></span><span class="small muted">${dn}/${all.length} metas · ${fmtMin(done)} de ${fmtMin(tot)}</span><a class="btn sm" href="#/cronograma">${ps.length ? 'Cronogramas' : 'Montar cronograma'}</a></div>
     ${all.length ? `<div class="prog" style="margin:8px 0 4px"><i style="width:${tot ? done / tot * 100 : 0}%"></i></div>` : ''}
-    ${ps.length ? (all.length ? [...byP.values()].map(xs => { const c = xs[0].c; return `<div class="pgroup"><div class="pghead"><span class="dot" style="background:${planColor(c)}"></span><a href="#/cronograma/p/${c.id}">${planType(c).ic} ${esc(c.name)}</a><span class="small muted">${xs.filter(x => x.m.done).length}/${xs.length} · ${fmtMin(xs.reduce((a, x) => a + (x.m.min || 0), 0))}</span></div>${xs.map(x => plMetaCard(c, x.m)).join('')}</div>`; }).join('') : '<p class="muted">Nenhuma meta para hoje (folga ou cronogramas concluídos). 🎉</p>')
+    ${ps.length ? (all.length ? (!vis.length ? '<p class="muted">Todas as metas de hoje foram cumpridas. 🎉</p>' : !grp ? vis.map(x => plMetaCard(x.c, x.m, { plan: true })).join('') : [...byP.values()].map(xs => { const c = xs[0].c; return `<div class="pgroup"><div class="pghead"><span class="dot" style="background:${planColor(c)}"></span><a href="#/cronograma/p/${c.id}">${planType(c).ic} ${esc(c.name)}</a><span class="small muted">${xs.filter(x => x.m.done).length}/${xs.length} · ${fmtMin(xs.reduce((a, x) => a + (x.m.min || 0), 0))}</span></div>${xs.map(x => plMetaCard(c, x.m)).join('')}</div>`; }).join('')) : '<p class="muted">Nenhuma meta para hoje (folga ou cronogramas concluídos). 🎉</p>')
       : '<p class="muted">Monte um cronograma de lei seca, edital, jurisprudência, materiais ou videoaulas: as metas do dia aparecem aqui e podem ir para o seu Google Agenda.</p><a class="btn pri" href="#/cronograma/novo">＋ Novo cronograma</a>'}</div>`;
   bindPlanMetas(el);
 }
@@ -9119,7 +9139,7 @@ function agLateCard(el) {
   if (!rows.length) { el.innerHTML = ''; return; }
   const n = rows.reduce((a, x) => a + x.late.length, 0);
   el.innerHTML = `<div class="card latecard"><div class="row"><h3 style="margin:0;flex:1">⏰ Conteúdo atrasado (${n})</h3></div>
-    ${rows.map(({ c, late }) => `<details class="mod"><summary><span class="dot" style="background:${planColor(c)}"></span><span style="flex:1">${esc(c.name)}</span><span class="small muted">${plural(late.length, 'meta', 'metas')} · desde ${fmtD(late[0].date)}</span></summary><div style="padding:8px 12px"><div class="row" style="margin-bottom:6px"><span class="small muted" style="flex:1">Cumpra direto daqui, ou redistribua:</span>${lateFixHtml(c)}</div>${late.slice(0, 12).map(m => plMetaCard(c, m, { date: true })).join('')}${late.length > 12 ? `<p class="small muted">… e mais ${late.length - 12}.</p>` : ''}</div></details>`).join('')}</div>`;
+    ${rows.map(({ c, late }) => `<details class="mod" ${hOpt('late', 'open', false) ? 'open' : ''}><summary><span class="dot" style="background:${planColor(c)}"></span><span style="flex:1">${esc(c.name)}</span><span class="small muted">${plural(late.length, 'meta', 'metas')} · desde ${fmtD(late[0].date)}</span></summary><div style="padding:8px 12px"><div class="row" style="margin-bottom:6px"><span class="small muted" style="flex:1">Cumpra direto daqui, ou redistribua:</span>${lateFixHtml(c)}</div>${late.slice(0, 12).map(m => plMetaCard(c, m, { date: true })).join('')}${late.length > 12 ? `<p class="small muted">… e mais ${late.length - 12}.</p>` : ''}</div></details>`).join('')}</div>`;
   bindPlanMetas(el); bindLateFix(el);
 }
 /* ---- provas: as suas e as dos editais do Radar ---- */
@@ -9132,10 +9152,10 @@ function agRadarRefresh(after) {
   agRxTried = true; setTimeout(() => RX.editais().then(() => after && after()).catch(e => console.warn('radar', e.message)), 4000);
 }
 function agCountdown(el) {
-  const ex = agAllExams().filter(e => e.date >= today()); const [a, ...rest] = ex;
+  const ex = agAllExams().filter(e => e.date >= today() && (e.src !== 'radar' || hOpt('cd', 'radar', true))); const [a, ...rest] = ex;
   el.innerHTML = `<div class="card"><div class="row"><div class="small muted" style="flex:1">CONTAGEM REGRESSIVA</div><a class="btn sm" href="#/cronograma/provas">Provas</a></div>
     ${a ? `<div class="cd1"><div><div class="cdn">${diffDays(today(), a.date)}</div><div class="cdlbl">${diffDays(today(), a.date) === 0 ? 'é hoje' : diffDays(today(), a.date) === 1 ? 'dia' : 'dias'}</div></div><div><b>${esc(a.name)}</b>${a.full ? `<div class="small muted">${esc(a.full)}</div>` : ''}<div class="small muted">${WDL[parseD(a.date).getDay()]}, ${fmtD(a.date)}${a.banca ? ' · ' + esc(a.banca) : ''}</div></div></div>
-      ${rest.slice(0, 5).map(e => `<div class="row cdrow"><span class="cdsm">${diffDays(today(), e.date)}</span><span style="flex:1">${esc(e.name)} <span class="small muted">${fmtD(e.date)}</span></span>${e.src === 'radar' ? '<span class="tag" title="do Radar de editais">Radar</span>' : ''}</div>`).join('')}`
+      ${rest.slice(0, Math.max(0, +hOpt('cd', 'n', 6) - 1)).map(e => `<div class="row cdrow"><span class="cdsm">${diffDays(today(), e.date)}</span><span style="flex:1">${esc(e.name)} <span class="small muted">${fmtD(e.date)}</span></span>${e.src === 'radar' ? '<span class="tag" title="do Radar de editais">Radar</span>' : ''}</div>`).join('')}`
       : `<p class="muted small">Nenhuma prova marcada. Cadastre em <a href="#/cronograma/provas">Provas</a>${FS.mode ? '; as datas dos editais do Radar entram sozinhas' : ''}.</p>`}</div>`;
   agRadarRefresh(() => { if (el.isConnected) agCountdown(el); });
 }
@@ -9160,7 +9180,7 @@ function agProvas(body) {
 }
 /* ---- painel de tarefas, lembretes e anotações rápidas ---- */
 function agPanel(el) {
-  const a = agData(); const tab = el._tab || 'tarefas'; const t0 = today();
+  const a = agData(); const tab = el._tab || hOpt('panel', 'tab', 'tarefas'); const t0 = today();
   const open = a.todos.filter(x => !x.done); const done = a.todos.filter(x => x.done).sort((x, y) => (y.done || '').localeCompare(x.done || ''));
   const sec = (lbl, xs, cls) => xs.length ? `<div class="small muted tdsec ${cls || ''}">${lbl}</div>${xs.map(td).join('')}` : '';
   const when = x => x.due ? (x.due === t0 ? 'hoje' : x.due === addDays(t0, 1) ? 'amanhã' : fmtD(x.due)) + (x.time ? ' · ' + x.time : '') : '';
@@ -9169,7 +9189,7 @@ function agPanel(el) {
   el.innerHTML = `<div class="card agpanel"><div class="row"><div class="small muted" style="flex:1">PAINEL</div><span class="pill"><button data-pt="tarefas" class="${tab === 'tarefas' ? 'on' : ''}">Tarefas e lembretes${open.length ? ' (' + open.length + ')' : ''}</button><button data-pt="notas" class="${tab === 'notas' ? 'on' : ''}">Anotações</button></span></div>
     ${tab === 'tarefas' ? `<div class="tdform"><input type="text" id="tdN" placeholder="Nova tarefa ou lembrete…"><input type="date" id="tdD" title="Data (opcional)"><input type="time" id="tdH" title="Hora do lembrete (opcional)"><button class="btn sm pri" id="tdA">＋</button></div>
       <div class="tdlist">${sec('Atrasadas', srt(open.filter(x => x.due && x.due < t0)), 'late')}${sec('Hoje', srt(open.filter(x => x.due === t0)))}${sec('Próximas', srt(open.filter(x => x.due && x.due > t0)))}${sec('Sem data', open.filter(x => !x.due))}${!open.length ? '<p class="small muted">Nada pendente. ✓</p>' : ''}
-      ${done.length ? `<details><summary class="small muted">Concluídas (${done.length})</summary>${done.slice(0, 15).map(td).join('')}${done.length ? '<button class="btn sm" id="tdClr" style="margin-top:6px">Limpar concluídas</button>' : ''}</details>` : ''}</div>`
+      ${done.length && hOpt('panel', 'done', true) ? `<details><summary class="small muted">Concluídas (${done.length})</summary>${done.slice(0, 15).map(td).join('')}${done.length ? '<button class="btn sm" id="tdClr" style="margin-top:6px">Limpar concluídas</button>' : ''}</details>` : ''}</div>`
       : `<textarea id="agNotes" class="agnotes" placeholder="Anotações rápidas, ideias, dúvidas para pesquisar depois…">${esc(a.scratch)}</textarea><div class="small muted">Salva sozinho.</div>`}</div>`;
   const redraw = () => agPanel(el);
   el.onclick = e => {
@@ -9216,7 +9236,7 @@ function agBindImport(root) {
   };
 }
 /* ===================== HOJE ===================== */
-function viewHoje(v) {
+function viewHojeV1(v) {
   const h = new Date().getHours(); const saud = h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite';
   const ms = missionsFor(); const md = D.xp.missionsDone[today()] || {};
   const s = streakInfo(); const lv = levelOf(totalXp()); const tx = totalXp();
@@ -9645,6 +9665,11 @@ const TAB_CFG = {
     SX.h('Cronogramas que aparecem em Hoje e no Google Agenda'),
     SX.html(() => planList().map(c => `<label class="ckl"><input type="checkbox" data-pon="${c.id}" ${planOn(c) ? 'checked' : ''}> ${planType(c).ic} ${esc(c.name)}</label>`).join('') || '<p class="small muted">Nenhum cronograma ainda.</p>',
       box => box.addEventListener('change', e => { const cb = e.target.closest('[data-pon]'); if (!cb) return; D.crono.list[cb.dataset.pon].on = cb.checked; save('crono'); route(); })),
+    SX.h('Padrões dos cronogramas novos'),
+    SX.html(() => { const w = (D.settings.cronoDef || {}).week || [0, 90, 90, 90, 90, 90, 60]; return `<div class="small muted" style="margin:4px 0">Minutos por dia da semana (lei seca em quantidade de artigos tem padrão próprio)</div><div class="weekin">${WD.map((d, i) => `<label>${d}<br><input type="number" data-cw="${i}" value="${w[i]}" min="0" step="15" style="width:64px"></label>`).join('')}</div>`; },
+      box => box.addEventListener('change', e => { const i = e.target.dataset.cw; if (i === undefined) return; const cd = D.settings.cronoDef = D.settings.cronoDef || {}; cd.week = (cd.week || [0, 90, 90, 90, 90, 90, 60]).slice(); cd.week[+i] = +e.target.value || 0; save('settings'); })),
+    SX.sel('Modo padrão', 'cronoDef.dist', [['tempo', 'quando eu termino? (pelo tempo de cada dia)'], ['prazo', 'quanto por dia? (até a data da prova)']], { def: 'tempo' }),
+    SX.h('Atalhos'),
     SX.btn('📆 Google Agenda', () => { closeTabSettings(); location.hash = '#/cronograma/gcal'; }),
     SX.btn('🎯 Provas', () => { closeTabSettings(); location.hash = '#/cronograma/provas'; }),
     SX.btn('🗺 Mapas e editais de outras bancas', () => { closeTabSettings(); location.hash = '#/cronograma/mapas'; }),
@@ -9678,9 +9703,9 @@ function openTabSettings() {
   if ($('#tabcfg')) return closeTabSettings();
   const tab = curTab(); if (tab === 'perfil') { toast('Você já está nas configurações gerais'); return; }
   const bg = el('<div id="tabcfgbg"></div>'); bg.onclick = closeTabSettings; document.body.appendChild(bg);
-  const s = el(`<aside id="tabcfg" role="dialog" aria-label="Configurações"><div class="cfghead"><div><div class="small muted">INSTRUÇÕES E CONFIGURAÇÕES DA ABA</div><b>⚙ ${esc(TAB_NAMES[tab] || '')}</b></div><button class="iconbtn" id="cfgx" title="Fechar">✕</button></div><div class="cfgbody" id="cfgbody"></div><div class="cfgfoot"><a class="btn" href="#/perfil" id="cfggen">⚙ Configurações gerais (Perfil): chaves, IDs, backup, iPad</a></div></aside>`);
+  const s = el(`<aside id="tabcfg" role="dialog" aria-label="Configurações"><div class="cfghead"><div><div class="small muted">INSTRUÇÕES E CONFIGURAÇÕES DA ABA</div><b>⚙ ${esc(TAB_NAMES[tab] || '')}</b></div><button class="iconbtn" id="cfgx" title="Fechar">✕</button></div><div class="cfgbody" id="cfgbody"></div><div class="cfgfoot">${tab !== 'hoje' ? '<button class="btn" id="cfgpin">📌 Fixar esta página em Hoje</button>' : ''}<a class="btn" href="#/perfil" id="cfggen">⚙ Configurações gerais (Perfil): chaves, IDs, backup, iPad</a></div></aside>`);
   document.body.appendChild(s); requestAnimationFrame(() => s.classList.add('on'));
-  $('#cfgx', s).onclick = closeTabSettings; $('#cfggen', s).onclick = () => closeTabSettings();
+  $('#cfgx', s).onclick = closeTabSettings; $('#cfggen', s).onclick = () => closeTabSettings(); if ($('#cfgpin', s)) $('#cfgpin', s).onclick = () => pinCurrentPage();
   const body = $('#cfgbody', s); renderCfgItems(body, (TAB_CFG[tab] || TAB_CFG.busca)());
   const hh = helpHTML(tab); if (hh) { body.prepend(el(hh)); const d = $('.cfghelp', body); d.addEventListener('toggle', e => { if (e.target === d) cfgSet('helpOpen.' + tab, d.open); }); if ((TAB_CFG[tab] || TAB_CFG.busca)().length) body.children[0].insertAdjacentHTML('afterend', '<h4 class="cfgh">⚙ Opções</h4>'); }
 }
@@ -9696,7 +9721,7 @@ async function viewPerfil(v) {
   const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
   const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   v.innerHTML = `<h1>Perfil e configurações gerais</h1><p class="sub">Valem para toda a plataforma. As opções de cada aba ficam na engrenagem ⚙ da barra de cima.</p>
-  <div class="cfgnav">${[['pguia', 'Guia rápido'], ['pp', 'Perfil e aparência'], ['pf', 'Pasta e Google Drive'], ['pk', 'Chaves e IDs'], ['pb', 'Backup e downloads'], ['pi', 'iPad e este aparelho'], ['pv', 'Leitor em voz'], ['pl', 'Vínculos automáticos'], ['pz', 'Zona de cuidado']].map(([k, t]) => `<a href="#" data-go="${k}">${t}</a>`).join('')}</div>
+  <div class="cfgnav">${[['pguia', 'Guia rápido'], ['pp', 'Perfil e aparência'], ['pc', 'Personalizar'], ['pf', 'Pasta e Google Drive'], ['pk', 'Chaves e IDs'], ['pb', 'Backup e downloads'], ['pi', 'iPad e este aparelho'], ['pv', 'Leitor em voz'], ['pl', 'Vínculos automáticos'], ['pz', 'Zona de cuidado']].map(([k, t]) => `<a href="#" data-go="${k}">${t}</a>`).join('')}</div>
   <div class="grid g2 perfilgrid">
   <div class="card" id="pguia" style="grid-column:1/-1"><h3 style="margin-top:0">📘 Guia rápido</h3>${PERFIL_GUIA.map(([t, x]) => `<details class="hitem"><summary>${esc(t)}</summary><p>${esc(x)}</p></details>`).join('')}</div>
   <div class="card" id="pp"><h3 style="margin-top:0">Perfil e aparência</h3><div class="row"><div class="avatar" style="width:64px;height:64px;font-size:22px;${st.photo ? `background-image:url(${st.photo})` : ''}">${st.photo ? '' : esc((st.name || 'R')[0])}</div><label class="btn sm">Trocar foto<input type="file" id="ph" accept="image/*" style="display:none"></label></div>
@@ -9706,6 +9731,11 @@ async function viewPerfil(v) {
    <label class="cfgrow col"><span>Tamanho da letra dos documentos <b id="pdfsv">${st.docfs} px</b></span><input type="range" id="pdfs" min="12" max="26" value="${st.docfs}"></label>
    <label class="cfgrow"><span>Modo noturno</span><input type="checkbox" class="sw" id="pdark" ${st.dark ? 'checked' : ''}></label>
    <label class="cfgrow"><span>Menu lateral sempre aberto</span><input type="checkbox" class="sw" id="pside" ${st.sideOpen ? 'checked' : ''}></label></div>
+  <div class="card" id="pc"><h3 style="margin-top:0">Personalizar a plataforma</h3>
+   <label class="cfgrow"><span>Página que abre ao entrar</span><select id="pstart">${NAV.filter(n => n !== '-').map(n => `<option value="${n[0]}" ${(st.startPage || 'hoje') === n[0] ? 'selected' : ''}>${n[2]}</option>`).join('')}</select></label>
+   <h4 class="cfgh">Abas no menu lateral</h4><div class="chkgrid">${NAV.filter(n => n !== '-' && !['hoje', 'perfil'].includes(n[0])).map(n => `<label class="ckl"><input type="checkbox" data-nav="${n[0]}" ${(st.navHide || {})[n[0]] ? '' : 'checked'}> ${n[1]} ${n[2]}</label>`).join('')}</div><p class="small muted">Ocultar só tira do menu: a aba continua funcionando pelos atalhos e links.</p>
+   <h4 class="cfgh">Botões da barra de cima</h4><div class="chkgrid">${TOP_BTNS.map(([id, t]) => `<label class="ckl"><input type="checkbox" data-top="${id}" ${(st.topHide || {})[id] ? '' : 'checked'}> ${t}</label>`).join('')}</div><p class="small muted">A engrenagem ⚙ e o avatar ficam sempre.</p>
+   <p class="small"><a href="#" id="phoje">Personalizar a página Hoje</a> (o que aparece, ordem e colunas)</p></div>
   <div class="card" id="pf"><h3 style="margin-top:0">Pasta de estudos e Google Drive</h3><p class="small">${FS.mode ? `Conectada: <b>${esc(FS.rootName)}</b> (${FS.mode === 'gdrive' ? 'Google Drive' : FS.mode === 'handle' ? (FS.canWrite ? 'pasta do computador, leitura e gravação' : 'somente leitura') : 'somente leitura (seleção)'}) · ${CAT.length} materiais` : 'Nenhuma pasta conectada neste aparelho.'}</p>
    <div class="row"><button class="btn" id="prs">🔄 Atualizar lista</button><button class="btn" id="pch">📁 Trocar / reconectar pasta</button><button class="btn" id="pgd">☁️ Conectar pelo Google Drive</button></div>
    <label class="cfgrow"><span>Guardar cópia dos arquivos já abertos (mais rápido e sem internet)</span><input type="checkbox" class="sw" id="pgc" ${st.gdCache !== false ? 'checked' : ''}></label>
@@ -9733,6 +9763,9 @@ async function viewPerfil(v) {
   <div id="pl"></div>
   <div class="card" id="pz"><h3 style="margin-top:0">Zona de cuidado</h3><button class="btn danger" id="pwipe">Apagar todos os dados deste navegador</button><p class="small muted">Não apaga os arquivos da pasta nem o backup em _plataforma.</p></div></div>`;
   const ap = () => applySettings();
+  $('#pstart').onchange = e => { st.startPage = e.target.value; save('settings'); toast('Ao entrar, a plataforma abre em ' + NAV.find(n => n[0] === e.target.value)[2]); };
+  $('#pc').addEventListener('change', e => { const n = e.target.dataset.nav, t = e.target.dataset.top; if (n) { st.navHide = st.navHide || {}; st.navHide[n] = !e.target.checked; save('settings'); $('#nav').innerHTML = navHTML(); route.mark && route.mark(); } if (t) { st.topHide = st.topHide || {}; st.topHide[t] = !e.target.checked; save('settings'); ap(); } });
+  $('#phoje').onclick = e => { e.preventDefault(); location.hash = '#/hoje'; setTimeout(() => openTabSettings(), 400); };
   $('#pn').onchange = e => { st.name = e.target.value.trim() || 'Robson'; save('settings'); ap(); };
   $('#pacc').oninput = e => { st.accent = e.target.value; save('settings'); ap(); };
   $('#pfs').oninput = e => { st.fs = +e.target.value; $('#pfsv').textContent = st.fs + ' px'; save('settings'); ap(); };
@@ -9772,6 +9805,9 @@ async function viewPerfil(v) {
 const HELP_TOP = ['Barra de cima', `＋ Adicionar insere novos conteúdos na pasta. 🤖 abre o assistente Gemini, que conversa sobre o que está aberto e gera flashcards e simulados. 🌐 pesquisa na internet ao lado, sem sair da página. ◫ divide a tela: por exemplo, o PDF de um lado e a lei do outro; cada lado navega sozinho, e ⇄ troca os lados. 🔊 lê em voz alta a seleção ou o material aberto. 🔔 mostra os avisos (arquivos novos na pasta, flashcards para revisar e metas do dia). 🌙 liga o modo noturno. ⚙ abre esta folha, com as opções e as instruções da aba aberta. O avatar leva ao Perfil, que tem as configurações gerais.`];
 const TAB_HELP = {
   hoje: [
+    ['Personalizar esta página', `Em ⚙ Opções você liga e desliga cada bloco, muda a ordem (▲ ▼), escolhe a coluna (principal ou lateral) e abre ⋯ para ajustar o bloco: quantas provas na contagem, se entram as do Radar, se aparecem as metas já cumpridas, quantos itens em “Continuar lendo”, quantos cursos, entre outros. Há modelos prontos (Completo, Só o essencial, Foco no cronograma, Foco na leitura, Mínimo), a opção de uma só coluna, a saudação e a frase de baixo. “Voltar ao padrão” desfaz tudo, menos os atalhos.`],
+    ['Atalhos', `Em qualquer página (uma lei, um curso, um material, um cronograma), toque em ⚙ e em “📌 Fixar esta página em Hoje”. Os atalhos aparecem no bloco Atalhos e podem ser renomeados, reordenados ou removidos no ⋯ desse bloco.`],
+    ['Blocos extras', `“Próximos dias” mostra as metas de amanhã em diante (de 1 a 7 dias) e “Sua semana” compara o tempo planejado e o cumprido em cada dia. Os dois começam desligados.`],
     ['Metas de hoje', `Reúne as metas do dia de todos os cronogramas marcados “em Hoje”, agrupadas por cronograma. ✓ Cumpri conclui a meta. “Parei antes” registra até onde você foi e redistribui o restante: ao longo do cronograma ou nos próximos dias. ☰ Itens permite marcar item a item (artigo, julgado, tópico, bloco de aula). 📖 abre a lei direto no artigo do dia, ▶ abre a videoaula e ◧ abre na tela dividida.`],
     ['Conteúdo atrasado', `Mostra as metas de dias anteriores que ficaram sem cumprir. Você pode cumprir direto dali ou redistribuir o atrasado: pelo resto do cronograma ou nos próximos 1 a 7 dias de estudo.`],
     ['Continuar lendo', `Os últimos materiais, leis e anotações abertos, com a página em que você parou. “Continuar” reabre no mesmo ponto.`],
@@ -9851,13 +9887,170 @@ function helpHTML(tab) {
   return `<details class="cfghelp" ${cfgGet('helpOpen.' + tab, true) ? 'open' : ''} data-ht="${tab}"><summary>📘 Como usar esta aba</summary>${h.map(([t, x]) => `<details class="hitem"><summary>${esc(t)}</summary><p>${esc(x)}</p></details>`).join('')}</details>`;
 }
 const PERFIL_GUIA = [
-  ['Engrenagem ⚙ de cada aba', `Cada aba tem, na engrenagem da barra de cima, as instruções de uso (“Como usar esta aba”) e as opções específicas dela. Esta página reúne o que vale para toda a plataforma.`],
+  ['Engrenagem ⚙ de cada aba', `Cada aba tem, na engrenagem da barra de cima, as instruções de uso (“Como usar esta aba”) e as opções específicas dela; dali também se fixa a página como atalho em Hoje. Esta página reúne o que vale para toda a plataforma: em Personalizar, escolha a página que abre ao entrar, as abas do menu lateral e os botões da barra de cima.`],
   HELP_TOP,
   ['Onde ficam os seus dados', `Os materiais e as leis ficam na pasta JUSCONC. Grifos, progresso, cronogramas, tarefas, flashcards, questões e textos editados ficam neste navegador e também em JUSCONC/_plataforma, salvos sozinhos quando a pasta está conectada com gravação. A base de julgados e o Radar têm arquivos próprios na mesma pasta. As chaves de API e o ID do cliente ficam só no navegador.`],
   ['Usar no iPad', `Abra pelo endereço do GitHub Pages e conecte a pasta pelo Google Drive (☁️ em Pasta e Google Drive). Para tela cheia, use Compartilhar → Adicionar à Tela de Início. O Safari e o atalho da Tela de Início guardam dados separados: conecte o Drive e informe as chaves em cada um. Os dados de estudo voltam pela pasta; o botão “Proteger” pede ao iPad que não apague os dados locais.`],
   ['Computador e iPad juntos', `Use a mesma pasta JUSCONC (no computador pelo Google Drive para computador; no iPad pelo Google Drive). O que você faz em um aparelho é salvo na pasta e aparece no outro ao abrir a plataforma ou ao tocar em “Atualizar”.`],
   ['Chaves e IDs', `O ID do cliente OAuth do Google serve para o Google Drive e para o Google Agenda, e é criado no Google Cloud Console com o endereço do GitHub Pages autorizado. A chave do Gemini serve para o assistente, para os cronogramas com IA e para os mapas e editais. A chave do Claude é usada pela base de julgados, na catalogação de decisões.`],
   ['Backup', `Além do salvamento automático na pasta, “Baixar backup completo” gera um arquivo .json com todos os seus dados, que pode ser restaurado em qualquer aparelho.`]
+];
+
+/* ===================== Hoje montável: escolher, ordenar, mudar de coluna e ajustar cada bloco ===================== */
+function hOpt(id, k, def) { return cfgGet('home.opt.' + id + '.' + k, def); }
+const HOME_W = {
+  metas: { t: 'Metas de hoje', d: 'as metas de todos os cronogramas', col: 'main', render: el => agTodayCard(el),
+    opts: () => [SX.tog('Mostrar as metas já cumpridas', { get: () => hOpt('metas', 'done', true), set: v => cfgSet('home.opt.metas.done', v) }), SX.tog('Agrupar por cronograma', { get: () => hOpt('metas', 'group', true), set: v => cfgSet('home.opt.metas.group', v) })] },
+  prox: { t: 'Próximos dias', d: 'as metas dos próximos dias', col: 'main', def: false, render: el => agNextCard(el),
+    opts: () => [SX.sel('Quantos dias', 'home.opt.prox.days', [[1, 'amanhã'], [2, '2 dias'], [3, '3 dias'], [5, '5 dias'], [7, '7 dias']], { num: true, def: 3 })] },
+  late: { t: 'Conteúdo atrasado', d: 'metas de dias anteriores sem cumprir', col: 'main', render: el => agLateCard(el),
+    opts: () => [SX.tog('Abrir a lista de cada cronograma já expandida', { get: () => hOpt('late', 'open', false), set: v => cfgSet('home.opt.late.open', v) })] },
+  cont: { t: 'Continuar lendo', d: 'últimos materiais, leis e anotações', col: 'main', render: el => agContinue(el),
+    opts: () => [SX.sel('Quantos itens', 'home.contN', [[1, 'só o último'], [3, '3'], [6, '6'], [10, '10']], { num: true, def: 6 })] },
+  atalhos: { t: 'Atalhos', d: 'páginas que você fixou (leis, cursos, cronogramas…)', col: 'main', render: el => agLinks(el), opts: () => [SX.html(linksEditor, bindLinksEditor)] },
+  cursos: { t: 'Seus cursos e materiais', d: 'cartões dos cursos com o progresso', col: 'main', render: el => agCursos(el),
+    opts: () => [SX.sel('Quantos cursos', 'home.opt.cursos.max', [[0, 'todos'], [3, '3'], [6, '6'], [9, '9']], { num: true, def: 0 }), SX.tog('Incluir o cartão da Legislação', { get: () => hOpt('cursos', 'leis', true), set: v => cfgSet('home.opt.cursos.leis', v) })] },
+  recent: { t: 'Atualizações recentes na pasta', d: 'arquivos novos ou alterados', col: 'main', render: el => agRecentFiles(el),
+    opts: () => [SX.sel('Quantos arquivos', 'home.opt.recent.n', [[5, '5'], [8, '8'], [15, '15'], [30, '30']], { num: true, def: 8 }), SX.tog('Mostrar a lista aberta', { get: () => hOpt('recent', 'open', false), set: v => cfgSet('home.opt.recent.open', v) })] },
+  cd: { t: 'Contagem regressiva', d: 'dias até as provas', col: 'side', render: el => agCountdown(el),
+    opts: () => [SX.sel('Quantas provas', 'home.opt.cd.n', [[1, 'só a próxima'], [3, '3'], [6, '6'], [10, '10']], { num: true, def: 6 }), SX.tog('Incluir as provas dos editais do Radar', { get: () => hOpt('cd', 'radar', true), set: v => cfgSet('home.opt.cd.radar', v) })] },
+  panel: { t: 'Tarefas, lembretes e anotações', d: 'seu painel de pendências', col: 'side', render: el => agPanel(el),
+    opts: () => [SX.sel('Abrir em', 'home.opt.panel.tab', [['tarefas', 'tarefas e lembretes'], ['notas', 'anotações']], { def: 'tarefas' }), SX.tog('Mostrar as tarefas concluídas', { get: () => hOpt('panel', 'done', true), set: v => cfgSet('home.opt.panel.done', v) })] },
+  semana: { t: 'Sua semana', d: 'tempo planejado e cumprido em cada dia', col: 'side', def: false, render: el => agWeekCard(el) },
+  gc: { t: 'Google Agenda', d: 'situação da sincronização (só aparece com a agenda ligada)', col: 'side', render: el => gcMini(el) },
+  ritmo: { t: 'Seu ritmo', d: 'sequência, nível e XP de hoje', col: 'side', render: el => agRitmo(el) },
+  missoes: { t: 'Missões de hoje', d: 'as 3 missões e o baú', col: 'side', render: el => agMissoes(el) },
+  revisoes: { t: 'Revisões', d: 'flashcards, revisões do cronograma e caderno de erros', col: 'side', render: el => agRevisoes(el) }
+};
+const HOME_PRESETS = {
+  completo: { t: 'Completo', on: Object.keys(HOME_W).filter(k => HOME_W[k].def !== false) },
+  essencial: { t: 'Só o essencial', on: ['metas', 'late', 'cd', 'panel'] },
+  crono: { t: 'Foco no cronograma', on: ['metas', 'prox', 'late', 'cd', 'semana', 'panel'] },
+  leitura: { t: 'Foco na leitura', on: ['cont', 'atalhos', 'cursos', 'recent', 'metas', 'cd'] },
+  minimo: { t: 'Mínimo', on: ['metas'] }
+};
+function homeOrder() {
+  const o = cfgGet('home.order', null); const ids = Object.keys(HOME_W);
+  return (o || []).filter(k => HOME_W[k]).concat(ids.filter(k => !(o || []).includes(k)));
+}
+function homeOn(id) { const h = cfgGet('home.hide.' + id, undefined); return h === undefined ? HOME_W[id].def !== false : !h; }
+function homeCol(id) { return cfgGet('home.col.' + id, HOME_W[id].col); }
+/* ---- blocos novos ---- */
+function agNextCard(el) {
+  const n = +hOpt('prox', 'days', 3); const days = [];
+  for (let i = 1; i <= n; i++) { const d = addDays(today(), i); const xs = plTodayMetas(d); if (xs.length) days.push([d, xs]); }
+  el.innerHTML = `<div class="card"><div class="row"><h3 style="margin:0;flex:1">🗓 Próximos dias</h3><a class="btn sm" href="#/cronograma/semana">Semana</a></div>${days.map(([d, xs]) => `<div class="small muted" style="margin-top:10px">${WDL[parseD(d).getDay()]}, ${fmtD(d)} · ${fmtMin(xs.reduce((a, x) => a + (x.m.min || 0), 0))}</div>${xs.map(x => `<div class="meta" style="border-left-color:${planColor(x.c)};cursor:default"><span class="muted">${esc(x.c.name)}:</span> ${esc(plMetaTitle(x.c, x.m)).slice(0, 160)} <span class="muted">· ${fmtMin(x.m.min || 0)}</span></div>`).join('')}`).join('') || '<p class="muted small">Nenhuma meta nos próximos dias.</p>'}</div>`;
+}
+function agWeekCard(el) {
+  let w0 = today(); w0 = addDays(w0, -((parseD(w0).getDay() + 6) % 7)); const days = Array.from({ length: 7 }, (_, i) => addDays(w0, i));
+  const v = days.map(d => { const xs = plTodayMetas(d); return { d, plan: xs.reduce((a, x) => a + (x.m.min || 0), 0), done: xs.filter(x => x.m.done).reduce((a, x) => a + (x.m.min || 0), 0) }; });
+  const mx = Math.max(1, ...v.map(x => x.plan)); const tp = v.reduce((a, x) => a + x.plan, 0), td = v.reduce((a, x) => a + x.done, 0);
+  el.innerHTML = `<div class="card"><div class="small muted">SUA SEMANA</div><div class="row" style="margin:6px 0"><b>${fmtMin(td)}</b><span class="small muted">de ${fmtMin(tp)} planejados</span></div>
+    <div class="wkbars">${v.map(x => `<div class="wkb ${x.d === today() ? 'today' : ''}" title="${fmtD(x.d)}: ${fmtMin(x.done)} de ${fmtMin(x.plan)}"><div class="wkt"><i class="p" style="height:${x.plan / mx * 100}%"></i><i class="d" style="height:${x.done / mx * 100}%"></i></div><span>${WD[parseD(x.d).getDay()][0]}</span></div>`).join('')}</div></div>`;
+}
+function agCursos(el) {
+  const max = +hOpt('cursos', 'max', 0); let cols = collections(); if (max) cols = cols.slice(0, max);
+  el.innerHTML = `<div class="card"><div class="row"><h3 style="margin:0">Seus cursos e materiais</h3><span class="spacer"></span><a class="btn sm" href="#/biblioteca">Ver todos</a></div>
+    <div class="grid g3" style="margin-top:12px">${cols.map(([col, files]) => colCard(col, files)).join('')}
+    ${hOpt('cursos', 'leis', true) ? `<a class="card" href="#/leis" style="text-decoration:none;color:inherit"><span class="tag">LEGISLAÇÃO</span><h3 style="margin:10px 0 8px">Leis (pasta LEGIS)</h3><div class="small muted">${LAWS.tree ? LAWS.count + ' leis e atos' : 'textos das leis'}</div></a>` : ''}</div></div>`;
+}
+function agRecentFiles(el) {
+  const n = +hOpt('recent', 'n', 8); const recent = [...CAT].sort((a, b) => b.mtime - a.mtime).slice(0, n); if (!recent.length) { el.innerHTML = ''; return; }
+  el.innerHTML = `<details class="card" ${hOpt('recent', 'open', false) ? 'open' : ''}><summary><b>Atualizações recentes na pasta</b></summary><div class="list" style="margin-top:8px">${recent.map(f => matItem(f)).join('')}</div></details>`;
+  bindOpen($('.list', el));
+}
+function agRitmo(el) {
+  const s = streakInfo(); const tx = totalXp(); const lv = levelOf(tx);
+  el.innerHTML = `<div class="card"><div class="small muted">SEU RITMO</div>
+    <div class="row" style="margin:8px 0"><div><div class="stat">🔥 ${s.cur}</div><div class="statl">dias seguidos (recorde ${s.best})</div></div><span class="spacer"></span><div style="text-align:right"><div class="stat">Nv ${lv.i + 1}</div><div class="statl">${esc(lv.name)}</div></div></div>
+    <div class="prog"><i style="width:${lv.next ? Math.round((tx - lv.base) / (lv.next - lv.base) * 100) : 100}%"></i></div><div class="small muted" style="margin-top:4px">${lv.next ? 'faltam ' + (lv.next - tx) + ' XP para o nível ' + (lv.i + 2) : 'nível máximo'}</div>
+    <div class="small" style="margin-top:10px">Hoje: <b>${studyXp(today())}</b> / ${D.settings.goal} XP de estudo</div></div>`;
+}
+function agMissoes(el) {
+  const ms = missionsFor(); const md = D.xp.missionsDone[today()] || {};
+  el.innerHTML = `<div class="card"><div class="small muted">MISSÕES DE HOJE</div>${ms.map(m => `<div class="row" style="margin:8px 0"><span>${md[m.id] ? '✅' : '⬜'}</span><span style="flex:1" class="small">${esc(m.txt)}<br><span class="muted">${Math.min(missionCount(m), m.n)} / ${m.n}</span></span><span class="tag">+${m.xp} XP</span></div>`).join('')}
+    <div class="small muted">🎁 Baú do dia: ${ms.filter(m => md[m.id]).length} de 3 missões ${md.chest ? '— aberto!' : ''}</div></div>`;
+}
+function agRevisoes(el) {
+  const due = cardsDue().length; const revs = plTodayMetas().filter(x => x.m.kind === 'revisao' && !x.m.done).length;
+  el.innerHTML = `<div class="card"><div class="small muted">REVISÕES</div>
+    <div class="row" style="margin-top:8px"><span>🃏</span><span style="flex:1">${plural(due, 'flashcard pendente', 'flashcards pendentes')}</span><a class="btn sm" href="#/flashcards">Revisar</a></div>
+    <div class="row" style="margin-top:8px"><span>🔁</span><span style="flex:1">${plural(revs, 'revisão no cronograma', 'revisões no cronograma')}</span></div>
+    <div class="row" style="margin-top:8px"><span>❌</span><span style="flex:1">${plural(cadernoErros().length, 'item no caderno de erros', 'itens no caderno de erros')}</span><a class="btn sm" href="#/caderno">Abrir</a></div></div>`;
+}
+/* ---- atalhos: qualquer página fixada pela engrenagem (📌) ---- */
+function homeLinks() { return cfgGet('home.links', []) || []; }
+function agLinks(el) {
+  const L = homeLinks();
+  el.innerHTML = `<div class="card"><div class="row"><h3 style="margin:0;flex:1">📌 Atalhos</h3></div>${L.length ? `<div class="hlinks">${L.map(l => `<a class="hlink" href="${esc(l.hash)}">${esc(l.ic || '📌')} ${esc(l.label)}</a>`).join('')}</div>` : '<p class="small muted">Em qualquer página (uma lei, um curso, um cronograma, um material), toque na engrenagem ⚙ e em “📌 Fixar esta página em Hoje”.</p>'}</div>`;
+}
+function pinCurrentPage() {
+  const h = location.hash || '#/hoje'; const r = (h.slice(2).split(/[/?]/)[0]) || 'hoje'; const n = NAV.find(x => x !== '-' && x[0] === r);
+  let label = (document.querySelector('#view h1')?.textContent || document.querySelector('#view .rhead b, #view .rtitle')?.textContent || '').trim();
+  if (r === 'lei' || r === 'ler' || r === 'nota') label = (typeof DOC !== 'undefined' && DOC?.title) || D.settings.lastOpen?.title || label;
+  if (r === 'cronograma' && /^#\/cronograma\/p\//.test(h)) label = (D.crono.list[h.split('/')[3]] || {}).name || label;
+  label = (label || (n ? n[2] : 'Página')).replace(/\s+/g, ' ').slice(0, 60);
+  const ic = { lei: '⚖️', ler: '📄', nota: '✎', col: '🎓' }[r] || (n ? n[1] : '📌');
+  promptBox('Nome do atalho em Hoje', label).then(v => { if (v == null) return; const L = homeLinks().filter(x => x.hash !== h); L.push({ id: uid(), label: v.trim() || label, hash: h, ic }); cfgSet('home.links', L); if (!homeOn('atalhos')) cfgSet('home.hide.atalhos', false); toast('Atalho fixado em Hoje'); });
+}
+function linksEditor() { const L = homeLinks(); return L.length ? L.map((l, i) => `<div class="cfgcol hl" data-li="${l.id}"><input type="text" data-ln value="${esc(l.label)}"><button class="btn sm" data-lu ${i ? '' : 'disabled'}>▲</button><button class="btn sm" data-ld ${i < L.length - 1 ? '' : 'disabled'}>▼</button><button class="btn sm" data-lx>✕</button></div>`).join('') : '<p class="small muted">Nenhum atalho. Fixe páginas pela engrenagem de qualquer aba.</p>'; }
+function bindLinksEditor(box) {
+  const redraw = () => { box.innerHTML = linksEditor(); };
+  box.addEventListener('change', e => { const r = e.target.closest('[data-li]'); if (!r || !e.target.matches('[data-ln]')) return; const L = homeLinks(); const l = L.find(x => x.id === r.dataset.li); l.label = e.target.value.trim() || l.label; cfgSet('home.links', L); homeRefresh(); });
+  box.addEventListener('click', e => { const r = e.target.closest('[data-li]'); if (!r) return; const L = homeLinks(); const i = L.findIndex(x => x.id === r.dataset.li);
+    if (e.target.closest('[data-lx]')) L.splice(i, 1); else if (e.target.closest('[data-lu]') && i > 0) [L[i - 1], L[i]] = [L[i], L[i - 1]]; else if (e.target.closest('[data-ld]') && i < L.length - 1) [L[i + 1], L[i]] = [L[i], L[i + 1]]; else return;
+    cfgSet('home.links', L); redraw(); homeRefresh(); });
+}
+function homeRefresh() { if ((location.hash || '#/hoje').replace(/^#\/?/, '') === '' || /^#\/hoje/.test(location.hash || '#/hoje')) { const y = $('#work')?.scrollTop; route(); if ($('#work') && y != null) $('#work').scrollTop = y; } }
+/* ===================== HOJE ===================== */
+function viewHoje(v) {
+  const h = new Date().getHours(); const saud = h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite';
+  const sub = cfgGet('home.sub', null); const oneCol = +cfgGet('home.cols', 2) === 1;
+  const ids = homeOrder().filter(homeOn); const main = oneCol ? ids : ids.filter(id => homeCol(id) !== 'side'), side = oneCol ? [] : ids.filter(id => homeCol(id) === 'side');
+  v.innerHTML = `${cfgGet('home.greet', true) ? `<h1>${saud}, ${esc((D.settings.name || '').split(' ')[0].toUpperCase())}!</h1>` : ''}${sub !== '' ? `<p class="sub">${esc(sub ?? 'O que estudar hoje, o que ficou para trás e quanto falta para as provas.')}</p>` : ''}
+  ${FS.mode === 'input' ? `<div class="banner warn">Pasta aberta em modo somente leitura: seus dados ficam neste navegador. Faça backup em Perfil → Backup, ou conecte com "Escolher a pasta" para salvar automaticamente na pasta.</div>` : ''}
+  ${agImportBanner()}
+  <div class="grid ${oneCol || !side.length ? '' : 'hojegrid'}"><div>${main.map(id => `<div data-hw="${id}"></div>`).join('')}</div>${side.length ? `<div>${side.map(id => `<div data-hw="${id}"></div>`).join('')}</div>` : ''}</div>
+  ${!ids.length ? '<div class="card"><p class="muted">Todos os blocos estão ocultos. Toque na engrenagem ⚙ para escolher o que aparece aqui.</p></div>' : ''}`;
+  for (const id of ids) { const box = $(`[data-hw="${id}"]`, v); try { HOME_W[id].render(box); } catch (e) { console.warn('Hoje', id, e); box.innerHTML = ''; } }
+  agBindImport(v);
+  if (D.settings.lastVisit !== today()) { D.settings.lastVisit = today(); save('settings'); addXp('login'); applyProtectors(); }
+}
+/* ---- engrenagem de Hoje ---- */
+function homeEditor() {
+  const ids = homeOrder(); const one = +cfgGet('home.cols', 2) === 1;
+  return `<div class="hpresets"><span class="small muted">Modelos:</span>${Object.entries(HOME_PRESETS).map(([k, p]) => `<button class="btn sm" data-hp="${k}">${esc(p.t)}</button>`).join('')}</div>
+  ${ids.map((id, i) => { const w = HOME_W[id]; return `<div class="hwrow ${homeOn(id) ? '' : 'off'}" data-hid="${id}"><div class="hwtop"><input type="checkbox" class="sw" data-hon ${homeOn(id) ? 'checked' : ''}><div class="hwname"><b>${esc(w.t)}</b><span class="small muted">${esc(w.d)}</span></div>
+    ${one ? '' : `<select data-hcol title="Coluna"><option value="main" ${homeCol(id) !== 'side' ? 'selected' : ''}>principal</option><option value="side" ${homeCol(id) === 'side' ? 'selected' : ''}>lateral</option></select>`}
+    <button class="btn sm" data-hu ${i ? '' : 'disabled'} title="Subir">▲</button><button class="btn sm" data-hd ${i < ids.length - 1 ? '' : 'disabled'} title="Descer">▼</button>${w.opts ? '<button class="btn sm" data-hopt title="Opções deste bloco">⋯</button>' : ''}</div><div class="hwopts" hidden></div></div>`; }).join('')}`;
+}
+function bindHomeEditor(box) {
+  const redraw = () => { const open = [...box.querySelectorAll('.hwopts:not([hidden])')].map(x => x.closest('[data-hid]').dataset.hid); box.innerHTML = homeEditor(); open.forEach(id => { const r = box.querySelector(`[data-hid="${id}"]`); if (r) openOpts(r); }); };
+  const openOpts = r => { const o = r.querySelector('.hwopts'); o.hidden = false; renderCfgItems(o, HOME_W[r.dataset.hid].opts()); o.addEventListener('change', () => setTimeout(homeRefresh, 30)); };
+  box.addEventListener('change', e => {
+    const r = e.target.closest('[data-hid]'); if (!r || e.target.closest('.hwopts')) return; const id = r.dataset.hid;
+    if (e.target.matches('[data-hon]')) { cfgSet('home.hide.' + id, !e.target.checked); r.classList.toggle('off', !e.target.checked); }
+    if (e.target.matches('[data-hcol]')) cfgSet('home.col.' + id, e.target.value);
+    homeRefresh();
+  });
+  box.addEventListener('click', e => {
+    const p = e.target.closest('[data-hp]'); if (p) { const on = HOME_PRESETS[p.dataset.hp].on; for (const id of Object.keys(HOME_W)) cfgSet('home.hide.' + id, !on.includes(id)); cfgSet('home.order', on.concat(homeOrder().filter(k => !on.includes(k)))); redraw(); homeRefresh(); return; }
+    const r = e.target.closest('[data-hid]'); if (!r || e.target.closest('.hwopts')) return; const id = r.dataset.hid;
+    if (e.target.closest('[data-hopt]')) { const o = r.querySelector('.hwopts'); if (o.hidden) openOpts(r); else o.hidden = true; return; }
+    const ord = homeOrder(); const i = ord.indexOf(id); const j = e.target.closest('[data-hu]') ? i - 1 : e.target.closest('[data-hd]') ? i + 1 : -1; if (j < 0 || j >= ord.length) return;
+    [ord[i], ord[j]] = [ord[j], ord[i]]; cfgSet('home.order', ord); redraw(); homeRefresh();
+  });
+}
+TAB_CFG.hoje = () => [
+  SX.h('Cabeçalho'),
+  SX.tog('Mostrar a saudação (“Boa tarde, …!”)', 'home.greet', { def: true, rr: true }),
+  SX.html(() => `<label class="cfgrow col"><span>Frase abaixo da saudação (deixe vazio para não mostrar)</span><input type="text" id="hsub" value="${esc(cfgGet('home.sub', null) ?? 'O que estudar hoje, o que ficou para trás e quanto falta para as provas.')}"></label>`, box => { $('#hsub', box).onchange = e => { cfgSet('home.sub', e.target.value.trim()); homeRefresh(); }; }),
+  SX.sel('Colunas', 'home.cols', [[2, 'duas (principal e lateral)'], [1, 'uma só']], { num: true, def: 2, after: () => { const b = $('#homeEd'); if (b) b.innerHTML = homeEditor(); }, rr: true }),
+  SX.h('Blocos: ligue, desligue, ordene e ajuste (⋯)'),
+  SX.html(() => `<div id="homeEd">${homeEditor()}</div>`, box => bindHomeEditor($('#homeEd', box))),
+  SX.btn('↺ Voltar ao padrão', async () => { if (!await confirmBox('Voltar a página Hoje ao padrão? Os atalhos fixados continuam.')) return; const L = homeLinks(); D.settings.home = { links: L }; save('settings'); closeTabSettings(); route(); }),
+  SX.h('Outros'),
+  SX.rng('Meta diária de XP de estudo', 'goal', 10, 150, 5, { fmt: v => v + ' XP', after: () => updateTopChips(), rr: true })
 ];
 
 </script>

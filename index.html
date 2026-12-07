@@ -620,6 +620,11 @@ input.sw:checked{background:var(--acc)}input.sw:checked::after{left:21px}
 #cfgBtn{font-size:18px}
 @media (max-width:900px){#xpchip{display:none}#addBtn .lbl{display:none}header.top{gap:4px}header.top .iconbtn{width:38px;height:38px;min-width:38px}}
 @media (max-width:700px){#webBtn{display:none}}
+.cfghelp{margin:10px 0 4px;border:1px solid var(--line);border-radius:14px;background:var(--panel2);padding:4px 12px}
+.cfghelp>summary{font-weight:700;padding:8px 0;cursor:pointer;min-height:36px}
+.hitem{border-top:1px solid var(--line)}.hitem>summary{padding:9px 0;cursor:pointer;font-weight:600;font-size:14px;min-height:36px}
+.hitem p{margin:0 0 10px;text-align:justify;line-height:1.55;font-size:14px}
+#pguia .hitem:first-of-type{border-top:0}
 </style></head>
 <body><div style="padding:40px;font-family:sans-serif">Carregando a plataforma…</div>
 <script>/**
@@ -9673,10 +9678,11 @@ function openTabSettings() {
   if ($('#tabcfg')) return closeTabSettings();
   const tab = curTab(); if (tab === 'perfil') { toast('Você já está nas configurações gerais'); return; }
   const bg = el('<div id="tabcfgbg"></div>'); bg.onclick = closeTabSettings; document.body.appendChild(bg);
-  const s = el(`<aside id="tabcfg" role="dialog" aria-label="Configurações"><div class="cfghead"><div><div class="small muted">CONFIGURAÇÕES DA ABA</div><b>⚙ ${esc(TAB_NAMES[tab] || '')}</b></div><button class="iconbtn" id="cfgx" title="Fechar">✕</button></div><div class="cfgbody" id="cfgbody"></div><div class="cfgfoot"><a class="btn" href="#/perfil" id="cfggen">⚙ Configurações gerais (Perfil): chaves, IDs, backup, iPad</a></div></aside>`);
+  const s = el(`<aside id="tabcfg" role="dialog" aria-label="Configurações"><div class="cfghead"><div><div class="small muted">INSTRUÇÕES E CONFIGURAÇÕES DA ABA</div><b>⚙ ${esc(TAB_NAMES[tab] || '')}</b></div><button class="iconbtn" id="cfgx" title="Fechar">✕</button></div><div class="cfgbody" id="cfgbody"></div><div class="cfgfoot"><a class="btn" href="#/perfil" id="cfggen">⚙ Configurações gerais (Perfil): chaves, IDs, backup, iPad</a></div></aside>`);
   document.body.appendChild(s); requestAnimationFrame(() => s.classList.add('on'));
   $('#cfgx', s).onclick = closeTabSettings; $('#cfggen', s).onclick = () => closeTabSettings();
-  renderCfgItems($('#cfgbody', s), (TAB_CFG[tab] || TAB_CFG.busca)());
+  const body = $('#cfgbody', s); renderCfgItems(body, (TAB_CFG[tab] || TAB_CFG.busca)());
+  const hh = helpHTML(tab); if (hh) { body.prepend(el(hh)); const d = $('.cfghelp', body); d.addEventListener('toggle', e => { if (e.target === d) cfgSet('helpOpen.' + tab, d.open); }); if ((TAB_CFG[tab] || TAB_CFG.busca)().length) body.children[0].insertAdjacentHTML('afterend', '<h4 class="cfgh">⚙ Opções</h4>'); }
 }
 window.addEventListener('hashchange', () => { if ($('#tabcfg')) closeTabSettings(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('#tabcfg') && !document.querySelector('.modalbg')) closeTabSettings(); });
@@ -9690,8 +9696,9 @@ async function viewPerfil(v) {
   const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
   const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   v.innerHTML = `<h1>Perfil e configurações gerais</h1><p class="sub">Valem para toda a plataforma. As opções de cada aba ficam na engrenagem ⚙ da barra de cima.</p>
-  <div class="cfgnav">${[['pp', 'Perfil e aparência'], ['pf', 'Pasta e Google Drive'], ['pk', 'Chaves e IDs'], ['pb', 'Backup e downloads'], ['pi', 'iPad e este aparelho'], ['pv', 'Leitor em voz'], ['pl', 'Vínculos automáticos'], ['pz', 'Zona de cuidado']].map(([k, t]) => `<a href="#" data-go="${k}">${t}</a>`).join('')}</div>
+  <div class="cfgnav">${[['pguia', 'Guia rápido'], ['pp', 'Perfil e aparência'], ['pf', 'Pasta e Google Drive'], ['pk', 'Chaves e IDs'], ['pb', 'Backup e downloads'], ['pi', 'iPad e este aparelho'], ['pv', 'Leitor em voz'], ['pl', 'Vínculos automáticos'], ['pz', 'Zona de cuidado']].map(([k, t]) => `<a href="#" data-go="${k}">${t}</a>`).join('')}</div>
   <div class="grid g2 perfilgrid">
+  <div class="card" id="pguia" style="grid-column:1/-1"><h3 style="margin-top:0">📘 Guia rápido</h3>${PERFIL_GUIA.map(([t, x]) => `<details class="hitem"><summary>${esc(t)}</summary><p>${esc(x)}</p></details>`).join('')}</div>
   <div class="card" id="pp"><h3 style="margin-top:0">Perfil e aparência</h3><div class="row"><div class="avatar" style="width:64px;height:64px;font-size:22px;${st.photo ? `background-image:url(${st.photo})` : ''}">${st.photo ? '' : esc((st.name || 'R')[0])}</div><label class="btn sm">Trocar foto<input type="file" id="ph" accept="image/*" style="display:none"></label></div>
    <label class="f">Nome</label><input type="text" id="pn" value="${esc(st.name)}" style="width:100%">
    <div class="cfgrow"><span>Cor de destaque</span><input type="color" id="pacc" value="${st.accent}"></div>
@@ -9760,6 +9767,98 @@ async function viewPerfil(v) {
   $('.cfgnav', v).onclick = e => { const a = e.target.closest('[data-go]'); if (!a) return; e.preventDefault(); $('#' + a.dataset.go, v)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
   alkCard($('#pl', v));
 }
+
+/* ===================== Instruções de uso: aparecem na engrenagem ⚙ de cada aba e no Perfil ===================== */
+const HELP_TOP = ['Barra de cima', `＋ Adicionar insere novos conteúdos na pasta. 🤖 abre o assistente Gemini, que conversa sobre o que está aberto e gera flashcards e simulados. 🌐 pesquisa na internet ao lado, sem sair da página. ◫ divide a tela: por exemplo, o PDF de um lado e a lei do outro; cada lado navega sozinho, e ⇄ troca os lados. 🔊 lê em voz alta a seleção ou o material aberto. 🔔 mostra os avisos (arquivos novos na pasta, flashcards para revisar e metas do dia). 🌙 liga o modo noturno. ⚙ abre esta folha, com as opções e as instruções da aba aberta. O avatar leva ao Perfil, que tem as configurações gerais.`];
+const TAB_HELP = {
+  hoje: [
+    ['Metas de hoje', `Reúne as metas do dia de todos os cronogramas marcados “em Hoje”, agrupadas por cronograma. ✓ Cumpri conclui a meta. “Parei antes” registra até onde você foi e redistribui o restante: ao longo do cronograma ou nos próximos dias. ☰ Itens permite marcar item a item (artigo, julgado, tópico, bloco de aula). 📖 abre a lei direto no artigo do dia, ▶ abre a videoaula e ◧ abre na tela dividida.`],
+    ['Conteúdo atrasado', `Mostra as metas de dias anteriores que ficaram sem cumprir. Você pode cumprir direto dali ou redistribuir o atrasado: pelo resto do cronograma ou nos próximos 1 a 7 dias de estudo.`],
+    ['Continuar lendo', `Os últimos materiais, leis e anotações abertos, com a página em que você parou. “Continuar” reabre no mesmo ponto.`],
+    ['Contagem regressiva', `Junta as provas cadastradas em Cronograma → Provas e as provas dos editais do Radar com data marcada (os editais arquivados ficam de fora). Para tirar um edital do Radar da contagem, use “Ocultar” em Provas.`],
+    ['Painel de tarefas e anotações', `Escreva a tarefa e, se quiser, a data e a hora. Com hora, ela vira lembrete: avisa com a plataforma aberta e, com o Google Agenda ligado, aparece também na agenda. Toque no texto para editar e no quadrado para concluir. A aba Anotações é um bloco de rascunho que se salva sozinho.`],
+    ['Ritmo, missões e revisões', `A sequência conta os dias seguidos de estudo; o XP sobe ao ler, grifar, cumprir metas, resolver questões e revisar flashcards. Cumpra 3 missões por dia para abrir o baú. Em Revisões ficam os flashcards pendentes, as revisões do cronograma e o caderno de erros.`],
+    HELP_TOP
+  ],
+  mat: [
+    ['Como os materiais se organizam', `Tudo vem da pasta JUSCONC: cada pasta de primeiro nível vira um curso, e as subpastas viram módulos. Nada é apagado: todo arquivo da pasta aparece. Use ♥ Salvos e ✓ Concluídos para filtrar, e o filtro de disciplina. As estrelas avaliam cada material.`],
+    ['Ler e marcar PDFs', `Ferramentas: só ler (Esc), selecionar marcação (V), grifar (G), sublinhar (U), tachar (K), marca-texto à mão livre (M), caneta (P), retângulo, círculo, seta, linha, texto (T), nota (N) e borracha (E). Ctrl+Z desfaz e Ctrl+Y refaz. 🔎 busca no PDF, ☰ lista as marcações, e ⋯ mostra as ferramentas extras: tema (normal, sépia, noturno), tela cheia, modo foco, baixar o PDF com as anotações e converter em texto editável.`],
+    ['iPad e Apple Pencil', `Com “só a caneta desenha” ligado, o Apple Pencil grifa e escreve e o dedo apenas rola a página. Desligue para desenhar também com o dedo. O botão fica na barra do PDF e nesta engrenagem.`],
+    ['Vincular trechos', `Selecione um trecho do PDF e toque em “🔗 Vincular” para ligá-lo a um artigo de lei, a um julgado da base, a outro PDF ou a uma anotação. Os vínculos valem nos dois sentidos e aparecem como 🔗 na margem. Os vínculos automáticos ligam as citações explícitas, como “art. 5º da CF” ou “REsp 1.234.567”.`],
+    ['Progresso e leitura em voz', `A página em que você parou fica guardada e alimenta o “Continuar lendo”. 🔊 lê a partir da página aberta. Para estudar com a lei ao lado, use ◫.`],
+    ['Arquivos novos', `Coloque arquivos novos na pasta, ou use ＋ Adicionar, e depois “Atualizar a lista”. Os arquivos novos ganham um selo e geram um aviso no 🔔.`]
+  ],
+  leis: [
+    ['De onde vêm as leis', `Vêm da sua pasta de favoritos LEGIS, com o texto integral. A aba “Lei seca em PDF” reúne os PDFs de lei seca da pasta, e a de progresso mostra quanto você já leu de cada lei. Também dá para incluir leis próprias.`],
+    ['Ler, grifar e editar', `Selecione o texto para grifar ou colorir. A barra traz edição do texto, estilos, cores, marca-texto, listas, comentário no trecho, tabela, localizar e substituir, troca de cores de todo o texto e versões salvas. O texto editado fica guardado e pode ser restaurado.`],
+    ['Sumário e artigos lidos', `O sumário ao lado lista títulos, capítulos e artigos. Marque a caixa do artigo para registrá-lo como lido: isso alimenta o progresso da lei e as missões. Os cronogramas de lei seca marcam sozinhos os artigos que você cumpre.`],
+    ['Texto revogado', `O texto riscado (revogado) pode ser ocultado pelo botão da barra ou por esta engrenagem.`],
+    ['Vínculos', `🔗 na margem mostra o que está ligado ao artigo: julgados da base, páginas de PDF, outras leis (remissões) e apostilas. Os automáticos vêm das citações explícitas; os manuais você cria selecionando o trecho e tocando em “🔗 Vincular”.`],
+    ['Estudar com outras ferramentas', `Na seleção você também cria um flashcard ou uma questão. 🔊 lê a lei em voz alta e pode pular o que está entre parênteses. ◫ abre a lei ao lado de um PDF.`]
+  ],
+  juris: [
+    ['Base de julgados', `É a sua base pessoal (Jurisprudentia). Use a busca por palavras ou por número de processo e os filtros de ramo, tribunal, tipo de precedente, tema, instituto, lei, súmula, tema repetitivo ou de repercussão geral, ano, órgão, relator e informativo. Os marcadores filtram lidos, com estrela, com anotações e 🔗 com vínculos.`],
+    ['Cada julgado', `Abra o registro para ler a ementa, a tese e a explicação. Nele você marca como lido, dá estrela, faz anotações, edita os campos e usa 🔗 Vincular para ligar o julgado a um artigo de lei, a um PDF ou a outro julgado. ◧ abre o julgado ao lado.`],
+    ['Catalogar decisões com IA', `Cole o texto ou envie o PDF de informativos e decisões: a IA (Claude ou Gemini, conforme as configurações da base) separa os julgados e preenche os campos para você revisar antes de incluir. As chaves ficam em ⚙ “Configurações da base” e em Perfil → Chaves e IDs.`],
+    ['Imprimir, exportar e salvar', `Imprima o julgado aberto, os selecionados ou o resultado da busca, e exporte a base. As alterações são salvas na pasta (_plataforma) e chegam ao iPad.`],
+    ['Cronograma de jurisprudência', `Em Cronograma → Novo → Jurisprudência você filtra os julgados e distribui a leitura pelos dias. O que você cumpre lá fica marcado como lido aqui.`]
+  ],
+  radar: [
+    ['Editais', `As pílulas no topo trocam de edital. O Painel mostra a contagem regressiva e o progresso. Em Edital ficam as disciplinas, os pontos e as normas de cada ponto; 📖 abre o artigo na Legislação da plataforma.`],
+    ['Precedentes, leis e alterações', `Precedentes reúne as súmulas, teses e temas ligados aos pontos do edital, com 🗂 para abrir o julgado na base. Leis é o catálogo de normas do edital, e Alterações mostra as mudanças legislativas recentes.`],
+    ['Mais cobrados', `Mostra os mapas de incidência: assuntos (FGV, FCC e cargo de juiz), precedentes, artigos, as cores da lei seca da magistratura estadual, a relevância por ponto do TRF5, a análise do TJSC e “Meus mapas”, com os mapas de outras bancas que você incluir.`],
+    ['Incluir editais e mapas', `Em Cronograma → Mapas e editais, anexe o edital ou o material de incidência (PDF, imagem, Word, texto ou CSV) e a IA monta tudo para você conferir; ou cole no formato de texto. Os editais novos entram aqui, na contagem regressiva e nas sugestões de cronograma.`],
+    ['Arquivar', `Um edital com prova já realizada pode ser arquivado: ele sai das pílulas, das contagens e dos cronogramas, mas fica guardado e pode ser desarquivado.`]
+  ],
+  quest: [
+    ['Banco de questões', `Crie questões colando o texto ou a partir de um trecho selecionado nas leis e apostilas; as questões dos simulados gerados pela IA também entram no banco. Para resolver, filtre por disciplina, tema, banca e situação (inéditas, erradas, acertadas, favoritas, com comentário). O desempenho mostra o acerto por disciplina.`],
+    ['Caderno de erros', `Toda questão errada ou marcada como chute entra aqui, inclusive as dos simulados. Escreva o seu comentário em cada uma. Se acertar de novo sem chutar, ela sai do caderno; você também pode retirar as que já domina. “Refazer as questões do filtro” monta uma nova rodada.`]
+  ],
+  sim: [
+    ['Simulados em PDF', `Os simulados da pasta abrem com o caderno ao lado da folha de respostas, com cronômetro, correção na hora, nota, extrato por disciplina e histórico. O gabarito é lido do PDF de gabarito ou pode ser informado.`],
+    ['Simulados com IA', `O assistente 🤖 gera simulados a partir do material aberto. Os erros vão para o Caderno de erros.`]
+  ],
+  fc: [
+    ['Revisão espaçada', `Cada cartão volta no momento certo, conforme a sua resposta: errei, difícil, bom ou fácil. A engrenagem define quantos cartões entram por sessão e a ordem.`],
+    ['Criar cartões', `Crie na aba Criar, a partir de um trecho selecionado nos PDFs e nas leis, ou com o assistente 🤖. Os cartões ficam em pastas; podem ser de frente e verso ou de verdadeiro ou falso.`]
+  ],
+  crono: [
+    ['Tipos de cronograma', `Lei seca (artigos da LEGIS), Jurisprudência (julgados da base), Edital (tópicos), Videoaulas (aulas com link e duração, em blocos de 30 minutos), Lista própria, Pelo que mais cai (mapas de incidência) e Materiais em PDF (plano completo com questões e revisões). Em ＋ Novo cronograma há sugestões prontas.`],
+    ['Dois modos de planejar', `“Quando eu termino?”: você diz o tempo ou a quantidade de cada dia, e a plataforma calcula a data de término. “Quanto por dia?”: distribui tudo por igual até a data da prova, com cada disciplina nos dias da semana que você escolher. A prévia mostra o total, a média por dia e se termina antes da prova.`],
+    ['No dia a dia', `As metas aparecem em Hoje. Para registrar o que leu, use “Parei antes”; para o que ficou para trás, Redistribuir. Em Semana, arraste as metas de um dia para outro. Folga marca um dia sem estudo ou com menos tempo.`],
+    ['Provas, mapas e editais', `Em Provas você cadastra as datas, que entram na contagem regressiva. Em Mapas e editais você inclui editais e mapas de incidência de outras bancas, com a IA ou colando o texto.`],
+    ['Google Agenda', `Na aba Google Agenda, a plataforma cria uma agenda própria (“Estudos — Plataforma”) com as metas, as tarefas com data e as provas, e a atualiza quando você cumpre ou muda metas. Exige o ID do cliente OAuth e a Google Calendar API ativada; o arquivo .ics é a alternativa sem conexão.`],
+    ['Importar as plataformas antigas', `Os dados do “Lei Seca · Cronograma de Leitura” e do “Autos de Estudo” que estão neste navegador podem ser trazidos pela Visão geral, com o que você já leu e assistiu.`]
+  ],
+  notas: [
+    ['Anotações', `Crie textos novos ou importe .docx, .txt, .html e .md. O editor tem estilos, cores, marca-texto, listas, comentários, tabelas, imagens, localizar e substituir e versões salvas, e exporta para Word. As anotações ficam em pastas.`],
+    ['Converter e vincular', `PDFs e páginas HTML podem ser convertidos em anotação editável (botão da barra do PDF). Selecione um trecho e use 🔗 Vincular para ligar a anotação a leis, julgados e PDFs.`]
+  ],
+  marc: [
+    ['Marcações', `Reúne todos os grifos, notas e desenhos feitos nos PDFs, por material e por página. Filtre pelo texto, pela cor ou pelo tipo, e toque em uma marcação para abrir o PDF naquela página. Os grifos feitos em leis, apostilas Word e anotações ficam dentro do próprio texto.`]
+  ],
+  conq: [
+    ['XP e níveis', `Ler, grifar, marcar artigos, cumprir metas, resolver questões e revisar flashcards dão XP. Os níveis seguem a carreira. A meta diária de XP fica nesta engrenagem.`],
+    ['Sequência e protetores', `A sequência conta os dias seguidos de estudo. A cada 7 dias seguidos você ganha um protetor (no máximo 2), que salva a sequência em um dia sem estudo.`],
+    ['Missões e conquistas', `Cada dia traz 3 missões; cumprindo todas, você abre o baú. As conquistas (medalhas) marcam os marcos alcançados.`]
+  ],
+  busca: [
+    ['Busca', `A busca da barra de cima (Enter) procura nos nomes dos materiais e das leis, nos títulos das anotações, nas questões e nos flashcards. Em seguida, oferece procurar o termo na base de julgados e dentro do texto de todas as leis; neste caso, o resultado abre a lei no trecho encontrado.`]
+  ]
+};
+function helpHTML(tab) {
+  const h = TAB_HELP[tab]; if (!h) return '';
+  return `<details class="cfghelp" ${cfgGet('helpOpen.' + tab, true) ? 'open' : ''} data-ht="${tab}"><summary>📘 Como usar esta aba</summary>${h.map(([t, x]) => `<details class="hitem"><summary>${esc(t)}</summary><p>${esc(x)}</p></details>`).join('')}</details>`;
+}
+const PERFIL_GUIA = [
+  ['Engrenagem ⚙ de cada aba', `Cada aba tem, na engrenagem da barra de cima, as instruções de uso (“Como usar esta aba”) e as opções específicas dela. Esta página reúne o que vale para toda a plataforma.`],
+  HELP_TOP,
+  ['Onde ficam os seus dados', `Os materiais e as leis ficam na pasta JUSCONC. Grifos, progresso, cronogramas, tarefas, flashcards, questões e textos editados ficam neste navegador e também em JUSCONC/_plataforma, salvos sozinhos quando a pasta está conectada com gravação. A base de julgados e o Radar têm arquivos próprios na mesma pasta. As chaves de API e o ID do cliente ficam só no navegador.`],
+  ['Usar no iPad', `Abra pelo endereço do GitHub Pages e conecte a pasta pelo Google Drive (☁️ em Pasta e Google Drive). Para tela cheia, use Compartilhar → Adicionar à Tela de Início. O Safari e o atalho da Tela de Início guardam dados separados: conecte o Drive e informe as chaves em cada um. Os dados de estudo voltam pela pasta; o botão “Proteger” pede ao iPad que não apague os dados locais.`],
+  ['Computador e iPad juntos', `Use a mesma pasta JUSCONC (no computador pelo Google Drive para computador; no iPad pelo Google Drive). O que você faz em um aparelho é salvo na pasta e aparece no outro ao abrir a plataforma ou ao tocar em “Atualizar”.`],
+  ['Chaves e IDs', `O ID do cliente OAuth do Google serve para o Google Drive e para o Google Agenda, e é criado no Google Cloud Console com o endereço do GitHub Pages autorizado. A chave do Gemini serve para o assistente, para os cronogramas com IA e para os mapas e editais. A chave do Claude é usada pela base de julgados, na catalogação de decisões.`],
+  ['Backup', `Além do salvamento automático na pasta, “Baixar backup completo” gera um arquivo .json com todos os seus dados, que pode ser restaurado em qualquer aparelho.`]
+];
 
 </script>
 </body></html>

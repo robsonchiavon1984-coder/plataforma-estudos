@@ -588,6 +588,8 @@ details.card>summary{cursor:pointer}
 .cdlbl{font-size:11px;color:var(--muted);text-align:center;margin-top:-2px}
 body.dark input[type=time],body.dark input[type=date]{color-scheme:dark;background:var(--panel2);color:inherit}
 input[type=time]{padding:8px 10px;border:1px solid var(--glass-brd);border-radius:12px;background:var(--panel2);color:inherit}
+
+.incsrc{border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin:8px 0;background:var(--panel2);opacity:.75}.incsrc.on{opacity:1;border-color:var(--acc)}
 </style></head>
 <body><div style="padding:40px;font-family:sans-serif">Carregando a plataforma…</div>
 <script>/**
@@ -6851,6 +6853,12 @@ API={
   syncNow:rxLoadUser,
   readText(){const dr=$('#drawer');if(dr&&dr.classList.contains('on'))return {title:'Radar',text:dr.innerText};const sec=$('#v-'+st.view);return {title:'Radar de editais',text:sec?sec.innerText:''}},
   storage(){rxScheduleSave()},
+  // mapas de incidência para o cronograma "Pelo que mais cai"
+  incidencia(){const pl=k=>{try{return platLawFor(LEIS[k])||null}catch(e){return null}};
+    return {inc:D.inc||{},
+      mapleg:Object.fromEntries(Object.entries(D.mapleg||{}).map(([s,ls])=>[s,ls.map(L=>({name:L.name,ref:L.ref,k:L.k,plat:pl(L.k),arts:L.arts||{}}))])),
+      leiseca:(D.leiseca||[]).map(L=>({nome:L.nome,ref:L.ref,disc:L.disc,k:L.k,plat:pl(L.k),arts:L.arts||{},parcial:!!L.parcial})),
+      prec:Object.values(PREC).map(P=>({disc:P.disc,temas:P.temas.map(t=>({id:t.id,nome:t.nome,inc:t.inc||{},itens:(P.byTema[t.id]||[]).map(it=>({id:it.id,tp:it.tp,n:it.n,l:it.l,x:String(it.x||'').slice(0,700),jid:(RXMAP&&RXMAP[it.id])||null}))}))}))}},
   // editais para o cronograma e a contagem regressiva da plataforma (também guarda um resumo para a página Hoje)
   editais(){const sl=e=>({id:e.id,sigla:e.sigla,nome:e.nome||'',banca:e.banca||'',data:e.data||'',cor:e.cor,disc:(e.disc||[]).map(d=>({d:dkey(d.d),pts:(d.pts||[]).map(p=>({n:p.n,t:String(p.t||'')})),leis:(d.leis||[]).map(l=>({k:l[0],nome:leiTitulo(l[0]),plat:platLawFor(LEIS[l[0]]),arts:arts(l[0])||0}))}))});
     const list=ED.map(e=>Object.assign(sl(e),{arch:false})).concat(ARCH.map(e=>Object.assign(sl(e),{arch:true})));
@@ -6910,6 +6918,7 @@ KV.init();
   }
   return {
     mount,
+    async incidencia() { ensureHost(); if (!INITP) INITP = init(); await INITP; if (!READY || !API) throw new Error('não encontrei os dados do Radar na pasta (_plataforma/radar_dados.json.gz)'); return API.incidencia(); },
     async editais() { ensureHost(); if (!INITP) INITP = init(); await INITP; if (!READY || !API) throw new Error('não encontrei os dados do Radar na pasta (_plataforma/radar_dados.json.gz)'); return API.editais(); },
     active: () => !!(HOST && HOST.isConnected && READY),
     read() { const x = API && API.readText(); if (!x || !x.text.trim()) return; TTS.speakPlain(x.text, x.title); },
@@ -8040,6 +8049,7 @@ function gSegments(c, m) { // [{label, us}] agrupando as unidades consecutivas d
 }
 function gMetaTitle(c, m) {
   const us = gUnits(c, m); if (!us.length) return m.g || '—';
+  if (c.type === 'inc') return incTitle(us);
   if (c.type === 'lei') return gSegments(c, m).map(s => `${s.us[0].ls || s.us[0].ln} — ${artRange(s.us)}`).join(' · ');
   if (c.type === 'video') return gSegments(c, m).map(s => { const u = s.us[0]; const full = s.us.length === u.nb; return u.lt + (u.nb > 1 && !full ? ` (bloco${s.us.length > 1 ? 's' : ''} ${s.us[0].b + 1}${s.us.length > 1 ? '–' + (s.us[s.us.length - 1].b + 1) : ''} de ${u.nb})` : ''); }).join(' · ');
   if (c.type === 'juris') return `${us.length} ${us.length === 1 ? 'julgado' : 'julgados'}`;
@@ -8050,11 +8060,12 @@ function gMetaDoneUnits(c, m) { return m.units.filter(id => c.udone && c.udone[i
 /* ---- marcar como cumprido (com reflexo na lei, na base de julgados e no diário de horas) ---- */
 function gSideEffect(c, u, on) {
   try {
-    if (c.type === 'lei' && u.k && on) {
+    if ((c.type === 'lei' || u.kind === 'art') && u.k && on) {
       const mark = a => { const lp = D.lawprog[u.k] = D.lawprog[u.k] || {}; lp.arts = lp.arts || []; if (!lp.arts.includes(a)) { lp.arts.push(a); lp.last = Date.now(); } save('lawprog'); };
       if (u.txt) mark(u.ar || u.a); else lawArticles(u.k).then(arts => { const x = (arts || []).find(y => !y.dup && y.n === +u.a && LK.normArt(y.a) === LK.normArt(u.a)); if (x) mark(x.a); }).catch(() => { });
     }
     if (c.type === 'juris' && typeof JX !== 'undefined' && JX.setLido) JX.setLido(u.id, on);
+    if (u.kind === 'prec' && u.jid && typeof JX !== 'undefined' && JX.setLido) JX.setLido(u.jid, on);
   } catch (e) { console.warn(e); }
 }
 function gUnitSet(c, id, on, when) {
@@ -8175,6 +8186,7 @@ async function gBuildUnits(c, onMsg) {
       for (let b = 0; b < nb; b++) units.push({ id: a.id + '#' + b, g: dd.nome, l: a.id, lt: a.t || ('Aula ' + (i + 1)), url: a.url || '', b, nb, min: Math.round(eff / nb * 10) / 10 });
     }
   }
+  if (c.type === 'inc') units = await incBuildUnits(c, onMsg);
   c.units = units; c._um = null; c.udone = c.udone || {};
   if (c._vaDone) { // progresso importado do "Autos de Estudo" (5 blocos por aula)
     for (const u of units) { const bl = c._vaDone[u.l]; if (!bl) continue; const k = bl.filter(Boolean).length; const want = u.nb === bl.length ? bl[u.b] : u.b < Math.round(k / bl.length * u.nb); if (want && !c.udone[u.id]) c.udone[u.id] = 'x'; }
@@ -8189,7 +8201,7 @@ async function gBuildUnits(c, onMsg) {
 function planNew(type, name) {
   const id = uid();
   return { id, type, name: name || PTYPES[type].t, color: planNextColor(), on: true, created: Date.now(), src: {}, units: [], udone: {}, plan: [], overrides: {},
-    cfg: { start: today(), end: '', dist: 'tempo', pace: type === 'lei' ? 'qtd' : 'tempo', order: type === 'edital' || type === 'video' ? 'rot' : 'seq', gpd: 2, week: type === 'lei' ? [0, 60, 60, 60, 60, 60, 60] : [0, 90, 90, 90, 90, 90, 60], gdays: {}, gorder: [], pph: 9, aph: 30, jmin: 4, tmin: 60, speed: 1, extra: 0, bmin: 30 } };
+    cfg: { start: today(), end: '', dist: 'tempo', pace: type === 'lei' ? 'qtd' : 'tempo', order: type === 'edital' || type === 'video' ? 'rot' : 'seq', tmin: type === 'inc' ? 30 : 60, pmin: 3, gpd: 2, week: type === 'lei' ? [0, 60, 60, 60, 60, 60, 60] : [0, 90, 90, 90, 90, 90, 60], gdays: {}, gorder: [], pph: 9, aph: 30, jmin: 4, speed: 1, extra: 0, bmin: 30 } };
 }
 
 /* ===================== metas de todos os cronogramas ===================== */
@@ -8209,10 +8221,11 @@ function plMetaCard(c, m, opt = {}) {
     if (c.type === 'lei') { const u = gUnits(c, m).find(x => !c.udone[x.id]) || gUnits(c, m)[0]; open = u && u.k ? `<button class="btn sm" data-pa="open">📖 Abrir no art. ${esc(u.a)}</button>` : ''; }
     if (c.type === 'video') { const u = gUnits(c, m).find(x => !c.udone[x.id]) || gUnits(c, m)[0]; open = u && u.url ? `<button class="btn sm" data-pa="open">▶ Assistir</button><button class="btn sm" data-pa="side" title="Assistir na tela dividida">◧</button>` : ''; }
     if (c.type === 'juris') open = `<button class="btn sm" data-pa="list">🏛 Ler os julgados</button>`;
+    if (c.type === 'inc') { const u = gUnits(c, m).find(x => !c.udone[x.id] && x.kind === 'art' && x.k); if (u) open = `<button class="btn sm" data-pa="open">📖 Abrir no art. ${esc(u.a)}</button>`; open += `<button class="btn sm" data-pa="list">☰ ${nU > 1 ? 'Itens (' + nD + '/' + nU + ')' : 'Detalhes'}</button>`; }
     if (nU > 1 || c.type === 'edital' || c.type === 'livre') open += `<button class="btn sm" data-pa="list">☰ ${nU > 1 ? 'Itens (' + nD + '/' + nU + ')' : 'Detalhes'}</button>`;
   }
   let lk = '';
-  if (!leg && c.type === 'lei' && typeof LK !== 'undefined') { let n = 0; for (const u of gUnits(c, m)) if (u.k && !(u.occ > 1)) n += LK.count({ t: 'lei', key: u.k, art: u.ar || u.a }); if (n) lk = ` · <span title="vínculos com julgados, PDFs e outras leis nestes artigos">🔗 ${n}</span>`; }
+  if (!leg && (c.type === 'lei' || c.type === 'inc') && typeof LK !== 'undefined') { let n = 0; for (const u of gUnits(c, m)) if (u.k && (c.type === 'lei' || u.kind === 'art') && !(u.occ > 1)) n += LK.count({ t: 'lei', key: u.k, art: u.ar || u.a }); if (n) lk = ` · <span title="vínculos com julgados, PDFs e outras leis nestes artigos">🔗 ${n}</span>`; }
   const sub = `${opt.plan ? esc(c.name) + ' · ' : ''}${esc(plMetaKindLbl(c, m) || '')} · ${fmtMin(m.min || 0)}${m.redist ? ' · redistribuída' : ''}${lk}`;
   const stop = !m.done && (leg ? m.from : nU > 1) ? `<button class="btn sm" data-pa="stop">Parei antes</button>` : '';
   return `<div class="metabig pm ${leg ? 'k-' + m.kind : ''} ${m.done ? 'done' : ''}" style="border-left-color:${col}" data-p="${c.id}" data-m="${m.id}">
@@ -8240,6 +8253,7 @@ function bindPlanMetas(root, rerender) {
 }
 function plOpenMeta(c, m, side) {
   const us = gUnits(c, m); const u = us.find(x => !c.udone[x.id]) || us[0]; if (!u) return;
+  if (c.type === 'inc') { const a = us.find(x => !c.udone[x.id] && x.kind === 'art' && x.k); if (a) { const h = lawArtHash(a); side ? splitHere(h) : (location.hash = h); } return; }
   if (c.type === 'lei') { if (!u.k) return toast('Esta lei não está na pasta LEGIS'); const h = lawArtHash(u); side ? splitHere(h) : (location.hash = h); return; }
   if (c.type === 'video') return videoOpen(u.url, side, u.lt);
 }
@@ -8269,6 +8283,12 @@ async function plItems(c, m) {
     let lbl = '', acts = '';
     if (c.type === 'lei') { lbl = `${esc(u.ls)} — art. ${esc(u.a)}`; if (u.k) { const n = u.occ > 1 ? 0 : LK.count({ t: 'lei', key: u.k, art: u.ar || u.a }); acts = `<button class="btn sm" data-io="${esc(u.id)}">📖</button><button class="btn sm" data-is="${esc(u.id)}" title="Abrir na tela dividida">◧</button>${n ? `<button class="btn sm" data-il="${esc(u.id)}">🔗 ${n}</button>` : ''}`; } }
     else if (c.type === 'juris') { lbl = esc(JX.labelOf(u.id) || u.id); acts = `<button class="btn sm" data-io="${esc(u.id)}">Abrir</button><button class="btn sm" data-is="${esc(u.id)}" title="Abrir na tela dividida">◧</button>`; }
+    else if (c.type === 'inc') {
+      lbl = `${esc(incLbl(u))} <span class="tag">${esc(u.disc)}</span>${u.kind === 'tema' && u.det && u.det.length ? `<div class="small muted">${u.det.slice(0, 5).map(esc).join(' · ')}</div>` : ''}${u.kind === 'prec' ? `<div class="small" style="text-align:justify">${esc(u.x || '')}</div><div class="small muted">tema: ${esc(u.tema || '')}</div>` : ''}`;
+      if (u.kind === 'art') { const n = u.k ? LK.count({ t: 'lei', key: u.k, art: u.ar || u.a }) : 0; acts = u.k ? `<button class="btn sm" data-io="${esc(u.id)}">📖</button><button class="btn sm" data-is="${esc(u.id)}" title="Abrir na tela dividida">◧</button>${n ? `<button class="btn sm" data-il="${esc(u.id)}">🔗 ${n}</button>` : ''}` : '<span class="small muted">fora da LEGIS</span>'; }
+      else if (u.kind === 'prec') acts = `<button class="btn sm" data-io="${esc(u.id)}" title="${u.jid ? 'Abrir na base de julgados' : 'Procurar na base de julgados'}">🏛 ${u.jid ? 'Abrir' : 'Procurar'}</button><button class="btn sm" data-is="${esc(u.id)}">◧</button>`;
+      else acts = `<button class="btn sm" data-iq="${esc(u.id)}" title="Procurar nos seus materiais">🔎</button><button class="btn sm" data-ij="${esc(u.id)}" title="Procurar na base de julgados">🏛</button>`;
+    }
     else if (c.type === 'video') { lbl = `${esc(u.lt)}${u.nb > 1 ? ` <span class="muted small">bloco ${u.b + 1} de ${u.nb}</span>` : ''} <span class="muted small">${fmtMin(u.min)}</span>`; acts = u.url ? `<button class="btn sm" data-io="${esc(u.id)}">▶</button><button class="btn sm" data-is="${esc(u.id)}">◧</button>` : ''; }
     else { lbl = `${esc(u.t)} <span class="muted small">${fmtMin(u.min)}</span>`; acts = (u.path ? `<button class="btn sm" data-io="${esc(u.id)}">📄 Abrir</button>` : '') + `<button class="btn sm" data-iq="${esc(u.id)}" title="Procurar nos seus materiais">🔎</button><button class="btn sm" data-ij="${esc(u.id)}" title="Procurar na base de julgados">🏛</button>`; }
     return `<div class="pitem ${c.udone[u.id] ? 'ok' : ''}"><label><input type="checkbox" data-iu="${esc(u.id)}" ${c.udone[u.id] ? 'checked' : ''}> <span>${lbl}</span></label><span class="pacts">${acts}</span><div class="lkbox" data-lb="${esc(u.id)}" hidden></div></div>`;
@@ -8282,9 +8302,11 @@ async function plItems(c, m) {
       box.addEventListener('click', e => {
         const t = e.target.closest('[data-io],[data-is],[data-il],[data-iq],[data-ij]'); if (!t) return; const id = t.dataset.io || t.dataset.is || t.dataset.il || t.dataset.iq || t.dataset.ij; const u = U.get(id); if (!u) return; const side = !!t.dataset.is;
         if (t.dataset.il) { const lb = box.querySelector(`[data-lb="${CSS.escape(id)}"]`); lb.hidden = !lb.hidden; if (!lb.hidden && !lb.dataset.on) { lb.dataset.on = 1; LK.panel(lb, { t: 'lei', key: u.k, art: u.ar || u.a }); } return; }
-        if (t.dataset.iq) { close('x'); location.hash = '#/busca/' + encodeURIComponent(u.t.slice(0, 80)); return; }
-        if (t.dataset.ij) { close('x'); location.hash = '#/juris?q=' + encodeURIComponent(u.t.slice(0, 80)); return; }
-        if (c.type === 'lei') { const h = lawArtHash(u); if (side) splitHere(h); else { close('x'); location.hash = h; } return; }
+        const q = String(u.q || u.t || u.l || '').slice(0, 80); const kind = c.type === 'inc' ? u.kind : c.type;
+        if (t.dataset.iq) { close('x'); location.hash = '#/busca/' + encodeURIComponent(q); return; }
+        if (t.dataset.ij) { close('x'); location.hash = '#/juris?q=' + encodeURIComponent(q); return; }
+        if (kind === 'prec') { const h = u.jid ? '#/juris?id=' + encodeURIComponent(u.jid) : '#/juris?q=' + encodeURIComponent(u.l); if (side) splitHere(h); else { close('x'); location.hash = h; } return; }
+        if (kind === 'lei' || kind === 'art') { const h = lawArtHash(u); if (side) splitHere(h); else { close('x'); location.hash = h; } return; }
         if (c.type === 'juris') { const h = '#/juris?id=' + encodeURIComponent(u.id); if (side) splitHere(h); else { close('x'); location.hash = h; } return; }
         if (c.type === 'video') { videoOpen(u.url, side, u.lt); return; }
         if (u.path) { close('x'); openMaterial(u.path); }
@@ -8296,7 +8318,7 @@ async function plItems(c, m) {
 /* ---- "Parei antes": registra o que leu e redistribui o restante ---- */
 async function plStop(c, m) {
   const us = gUnits(c, m); const firstOpen = us.findIndex(u => !c.udone[u.id]);
-  const opts = us.map((u, i) => `<option value="${i}" ${i === Math.max(0, firstOpen) ? 'selected' : ''}>${esc(c.type === 'lei' ? u.ls + ' — art. ' + u.a : c.type === 'video' ? u.lt + (u.nb > 1 ? ' — bloco ' + (u.b + 1) : '') : c.type === 'juris' ? (JX.labelOf(u.id) || u.id).slice(0, 80) : u.t.slice(0, 80))}</option>`).join('');
+  const opts = us.map((u, i) => `<option value="${i}" ${i === Math.max(0, firstOpen) ? 'selected' : ''}>${esc(c.type === 'inc' ? incLbl(u).slice(0, 90) : c.type === 'lei' ? u.ls + ' — art. ' + u.a : c.type === 'video' ? u.lt + (u.nb > 1 ? ' — bloco ' + (u.b + 1) : '') : c.type === 'juris' ? (JX.labelOf(u.id) || u.id).slice(0, 80) : u.t.slice(0, 80))}</option>`).join('');
   let o = null;
   const r = await modal(`<h3 style="margin-top:0">Parei antes</h3><p class="small muted">${esc(gMetaTitle(c, m))}</p>
     <label class="f">Cumpri até (inclusive)</label><select id="psUp" style="width:100%"><option value="-1">Nada ainda</option>${opts}</select>
@@ -8390,6 +8412,9 @@ async function plSuggestions() {
     const end = addDays(e.date, -7) > t ? addDays(e.date, -7) : e.date;
     out.push({ ic: '📋', type: 'edital', t: `Edital ${e.name} — prova em ${fmtD(e.date)}`, d: `Todos os tópicos do edital em ciclo de disciplinas, por igual até ${fmtD(end)}${end < e.date ? ' (a última semana fica livre para revisão)' : ' (a prova está perto: sem semana de revisão)'}, e, junto, a lei seca das normas do edital.`, apply: c => { c.name = 'Edital ' + e.name; c.cfg.end = end; c.cfg.dist = 'prazo'; c.src.from = 'radar'; c.src.eid = e.rid; c.src.withLaws = true; } });
   }
+  out.push({ ic: '🎯', type: 'inc', t: 'O que mais cai na FGV (assuntos e artigos)', d: 'Pontos cobrados ao menos 3 vezes e artigos cobrados ao menos 3 vezes nas provas da FGV, do mais cobrado para o menos, de todas as disciplinas.', apply: c => { c.name = 'O que mais cai — FGV'; c.src.ass = { on: true, banca: 'FGV', nivel: 'ponto', min: 3 }; c.src.art = { on: true, banca: 'FGV', min: 3 }; } });
+  out.push({ ic: '🎯', type: 'inc', t: 'Lei seca só dos artigos vermelhos e laranja', d: 'Os artigos de maior prioridade do mapa de lei seca da magistratura estadual, abrindo cada um na LEGIS, com os vínculos.', apply: c => { c.name = 'Lei seca — vermelhos e laranja'; c.src.ass = { on: false, banca: 'FGV', nivel: 'ponto', min: 3 }; c.src.cor = { on: true, cores: ['V', 'L'] }; c.cfg.pace = 'qtd'; c.cfg.week = [0, 40, 40, 40, 40, 40, 40]; } });
+  out.push({ ic: '🎯', type: 'inc', t: 'Juiz: assuntos e precedentes dos temas mais cobrados', d: 'Para o cargo de juiz (todas as bancas): pontos cobrados ao menos 2 vezes e súmulas e teses vinculantes dos temas cobrados ao menos 5 vezes, organizados por disciplina, em ciclo.', apply: c => { c.name = 'O que mais cai — Juiz'; c.src.ass = { on: true, banca: 'JUIZ', nivel: 'ponto', min: 2 }; c.src.prec = { on: true, banca: 'JUIZ', min: 5, vinc: true }; c.src.org = 'disc'; c.cfg.order = 'rot'; c.cfg.gpd = 2; } });
   const cfK = platLawFor({ t: 'CF' });
   if (cfK) out.push({ ic: '⚖️', type: 'lei', t: 'Constituição Federal em 60 dias', d: 'Todos os artigos da CF, por igual até daqui a 60 dias, de segunda a sábado, pelo tamanho de cada artigo.', apply: c => { c.name = 'CF em 60 dias'; c.cfg.end = addDays(t, 60); c.cfg.dist = 'prazo'; c.cfg.pace = 'tempo'; c.src.laws = [{ id: 'L' + uid(), name: LAWS.flat.find(l => l.key === cfK).name, key: cfK, g: 'Direito Constitucional' }]; c.src.useText = true; } });
   out.push({ ic: '⚖️', type: 'lei', t: 'Lei seca da magistratura (TJSC) — 14 disciplinas', d: `A lista-base do seu “Lei Seca · Cronograma de Leitura”: ${CL_DISCS.length} disciplinas, duas por dia da semana, ${Object.values(CL_LAWS).reduce((a, l) => a + l.length, 0)} normas, artigos distribuídos por igual até a prova. As leis que estão na pasta LEGIS abrem direto no artigo do dia.`, apply: c => { c.name = 'Lei seca — magistratura TJSC'; clPreset(c); } });
@@ -8429,7 +8454,7 @@ async function plForm(body, c, isNew) {
   <div class="card"><h3 style="margin-top:0">3. Prévia</h3><div id="pfPrev" class="banner">Clique em “Calcular prévia” para ver o total e a data de término.</div>
     <div class="row" style="margin-top:12px"><button class="btn" id="pfCalc">Calcular prévia</button><span class="spacer"></span>${isNew ? '' : '<a class="btn" href="#/cronograma/p/' + c.id + '">Cancelar</a>'}<button class="btn pri" id="pfSave">${isNew ? 'Criar cronograma' : 'Salvar e recalcular'}</button></div></div>`;
   const srcBox = $('#pfSrc', body); const distBox = $('#pfDist', body);
-  const ed = { lei: pfLei, juris: pfJuris, edital: pfEdital, livre: pfEdital, video: pfVideo }[c.type];
+  const ed = { lei: pfLei, juris: pfJuris, edital: pfEdital, livre: pfEdital, video: pfVideo, inc: pfInc }[c.type];
   const srcApi = await ed(srcBox, c);
   const groupsNow = () => srcApi.groups ? srcApi.groups() : [];
   pfDist(distBox, c, groupsNow); srcApi.onGroups = () => pfDist(distBox, c, groupsNow);
@@ -8797,13 +8822,13 @@ function gConteudo(body, c) {
   const ord = c.cfg.gorder || []; groups.sort((a, b) => ((ord.indexOf(a.g) + 1) || 1e6) - ((ord.indexOf(b.g) + 1) || 1e6));
   const st = us => { let t = 0, d = 0, n = 0; for (const u of us) { t += u.min || 0; if (c.udone[u.id]) { d += u.min || 0; n++; } } return { t, d, n, pct: t ? d / t * 100 : 0 }; };
   if (c.type === 'video') return gConteudoVideo(body, c, groups, st);
-  const unitLbl = u => c.type === 'lei' ? 'art. ' + u.a : c.type === 'juris' ? (JX.labelOf(u.id) || u.id) : u.t;
+  const unitLbl = u => c.type === 'inc' ? incLbl(u) : c.type === 'lei' ? 'art. ' + u.a : c.type === 'juris' ? (JX.labelOf(u.id) || u.id) : u.t;
   const inner = G => {
     if (c.type === 'lei') { const laws = []; const lm = new Map(); for (const u of G.us) { let L = lm.get(u.ln); if (!L) { L = { u0: u, us: [] }; lm.set(u.ln, L); laws.push(L); } L.us.push(u); }
       return laws.map(L => { const s = st(L.us); const nl = L.u0.k ? LK.count({ t: 'lei', key: L.u0.k }) : 0;
         return `<div class="lawrow"><div class="row"><b style="flex:1">${esc(L.u0.ls)}</b><span class="small muted">${s.n}/${L.us.length} artigos${nl ? ` · 🔗 ${nl} vínculos na lei` : ''}</span>${L.u0.k ? `<a class="btn sm" href="#/lei/${encodeURIComponent(L.u0.k)}">📖 Abrir</a>` : '<span class="small muted">fora da LEGIS</span>'}</div>
         <div class="ticks">${L.us.map(u => `<i class="${c.udone[u.id] ? 'ok' : ''}" data-tu="${esc(u.id)}" title="art. ${esc(u.a)}${c.udone[u.id] && c.udone[u.id] !== 'x' ? ' · lido em ' + fmtD(c.udone[u.id]) : ''}"></i>`).join('')}</div></div>`; }).join(''); }
-    const lim = 300; return `<div class="pitems">${G.us.slice(0, lim).map(u => `<div class="pitem ${c.udone[u.id] ? 'ok' : ''}"><label><input type="checkbox" data-cu="${esc(u.id)}" ${c.udone[u.id] ? 'checked' : ''}> <span>${esc(unitLbl(u))}</span></label><span class="pacts">${c.type === 'juris' ? `<a class="btn sm" href="#/juris?id=${encodeURIComponent(u.id)}">Abrir</a>` : `<a class="btn sm" href="#/busca/${encodeURIComponent(u.t.slice(0, 80))}" title="Procurar nos materiais">🔎</a>`}</span></div>`).join('')}${G.us.length > lim ? `<p class="small muted">… e mais ${G.us.length - lim}.</p>` : ''}</div>`;
+    const lim = 300; return `<div class="pitems">${G.us.slice(0, lim).map(u => `<div class="pitem ${c.udone[u.id] ? 'ok' : ''}"><label><input type="checkbox" data-cu="${esc(u.id)}" ${c.udone[u.id] ? 'checked' : ''}> <span>${esc(unitLbl(u))}</span></label><span class="pacts">${gUnitLink(c, u)}</span></div>`).join('')}${G.us.length > lim ? `<p class="small muted">… e mais ${G.us.length - lim}.</p>` : ''}</div>`;
   };
   body.innerHTML = `<p class="small muted">${c.type === 'lei' ? 'Cada quadradinho é um artigo; clique para marcar ou desmarcar.' : 'Marque o que já estudou; o cronograma se ajusta no próximo recálculo.'}</p>${groups.map(G => { const s = st(G.us); return `<details class="mod" ${groups.length < 4 ? 'open' : ''}><summary><span style="flex:1">${esc(G.g)}</span><span class="small muted">${s.n}/${G.us.length} · ${Math.round(s.pct)}%</span><span class="minibar"><i style="width:${s.pct.toFixed(1)}%;background:${planColor(c)}"></i></span></summary><div style="padding:8px 12px" data-inner="${esc(G.g)}"></div></details>`; }).join('')}`;
   const fill = det => { const box = det.querySelector('[data-inner]'); if (box.dataset.done) return; box.dataset.done = 1; box.innerHTML = inner(groups.find(G => G.g === box.dataset.inner)); };
@@ -8812,6 +8837,12 @@ function gConteudo(body, c) {
   body.addEventListener('toggle', e => { if (e.target.open) fill(e.target); }, true);
   body.addEventListener('click', e => { const t = e.target.closest('[data-tu]'); if (!t) return; const on = !c.udone[t.dataset.tu]; gUnitSet(c, t.dataset.tu, on); t.classList.toggle('ok', on); save('crono'); });
   body.addEventListener('change', e => { const cb = e.target.closest('[data-cu]'); if (!cb) return; gUnitSet(c, cb.dataset.cu, cb.checked); cb.closest('.pitem').classList.toggle('ok', cb.checked); save('crono'); });
+}
+function gUnitLink(c, u) {
+  if (c.type === 'juris') return `<a class="btn sm" href="#/juris?id=${encodeURIComponent(u.id)}">Abrir</a>`;
+  if (u.kind === 'art') return u.k ? `<a class="btn sm" href="${lawArtHash(u)}">📖 Abrir</a>` : '';
+  if (u.kind === 'prec') return `<a class="btn sm" href="${u.jid ? '#/juris?id=' + encodeURIComponent(u.jid) : '#/juris?q=' + encodeURIComponent(u.l)}">🏛</a>`;
+  return `<a class="btn sm" href="#/busca/${encodeURIComponent(String(u.q || u.t || '').slice(0, 80))}" title="Procurar nos materiais">🔎</a>`;
 }
 function gConteudoVideo(body, c, groups, st) {
   const discs = (c.src.discs || []); const byL = new Map(); for (const u of c.units) { let a = byL.get(u.l); if (!a) byL.set(u.l, a = []); a.push(u); }
@@ -8863,6 +8894,113 @@ function gAjustes(body, c) {
   $('#rec', body).onclick = () => { c.plan = c.plan.filter(m => m.done || m.date >= today()); gRegen(c, today()); save('crono'); toast('Cronograma recalculado'); location.hash = '#/cronograma/p/' + c.id; };
   body.addEventListener('click', e => { const b = e.target.closest('[data-rmo]'); if (b) { delete c.overrides[b.dataset.rmo]; gRegen(c, today()); save('crono'); route(); } });
   bindLateFix(body);
+}
+
+/* ===================== Cronograma "Pelo que mais cai" (mapas de incidência do Radar) =====================
+   Fontes: assuntos mais cobrados (FGV, FCC ou cargo de juiz: tema › subtema › ponto, com o número de questões),
+   artigos de lei mais cobrados, as cores da lei seca da magistratura estadual e os precedentes por incidência.
+   Cada item vira uma unidade com a sua incidência; o cronograma começa pelo que mais cai. */
+PTYPES.inc = { ic: '🎯', t: 'Pelo que mais cai (incidência)', d: 'Só o que os mapas de incidência do Radar apontam: assuntos, artigos e precedentes mais cobrados (FGV, FCC ou juiz), do mais cobrado para o menos.', u: ['item', 'itens'], col: '#c62828' };
+const INC_TIERS = [[10, 'Incidência muito alta (10× ou mais)'], [5, 'Incidência alta (5 a 9×)'], [2, 'Incidência média (2 a 4×)'], [0, 'Incidência baixa (1×)']];
+const INC_COR = { V: 10, L: 5, A: 2, B: 0 };
+const INC_BANCA = { FGV: 'FGV', FCC: 'FCC', JUIZ: 'cargo de juiz (todas as bancas)' };
+let INC_DATA = null;
+async function incData() { if (INC_DATA) return INC_DATA; INC_DATA = await RX.incidencia(); return INC_DATA; }
+function incTier(n) { for (const [min, l] of INC_TIERS) if (n >= min) return l; return INC_TIERS[3][1]; }
+const DISC_ALIAS = { 'Processo Civil': 'Direito Processual Civil', 'Processo Penal': 'Direito Processual Penal', 'Direito Tributário e Financeiro': 'Direito Tributário' };
+function discNice(s) { const n = String(s || '').replace(/\b(Da|De|Do|Das|Dos|E|Em)\b/g, w => w.toLowerCase()).replace(/^./, c => c.toUpperCase()); return DISC_ALIAS[n] || n; }
+function incLbl(u) {
+  const x = u.cor ? { V: 'vermelho', L: 'laranja', A: 'amarelo' }[u.cor] : u.inc + '×';
+  if (u.kind === 'art') return `${u.ls} — art. ${u.a} (${x})`;
+  if (u.kind === 'prec') return `${u.l} (tema cobrado ${u.inc}×)`;
+  return `${u.t} (${x})`;
+}
+function incTitle(us) { if (us.length === 1) return incLbl(us[0]); const k = new Set(us.map(u => u.kind)); return `${us.length} ${k.size === 1 ? { art: 'artigos', tema: 'assuntos', prec: 'precedentes' }[us[0].kind] : 'itens'}: ${incLbl(us[0])} …`; }
+// o que sai em cada fonte, já filtrado (usado na prévia do formulário e para montar as unidades)
+function incCollect(src, data) {
+  const out = []; const okD = d => !src.discs || !src.discs.length || src.discs.includes(discNice(d));
+  if (src.ass && src.ass.on) {
+    const b = src.ass.banca || 'FGV', min = +src.ass.min || 1, lvl = src.ass.nivel || 'ponto';
+    for (const d of (data.inc[b] || [])) { if (!okD(d.d)) continue;
+      for (const t of d.t || []) for (const s of t.s || []) {
+        if (lvl === 'subtema') { if (s.c >= min) out.push({ kind: 'tema', disc: discNice(d.d), inc: s.c, t: `${t.n} › ${s.n}`, q: s.n, det: (s.p || []).map(p => p.n), id: 'i:t:' + hashStr(b + '|' + d.d + '|' + t.n + '|' + s.n) }); continue; }
+        for (const p of s.p || []) if (p.c >= min) out.push({ kind: 'tema', disc: discNice(d.d), inc: p.c, t: `${t.n} › ${s.n} › ${p.n}`, q: p.n, det: (p.a || []).map(a => `${a.n} (${a.c}×)${a.pv ? ' — ' + a.pv : ''}`), id: 'i:p:' + hashStr(b + '|' + d.d + '|' + t.n + '|' + s.n + '|' + p.n) });
+      } }
+  }
+  if (src.art && src.art.on) {
+    const b = src.art.banca || 'FGV', min = +src.art.min || 1;
+    for (const L of (data.mapleg[b] || [])) { const disc = discNice((LAWS.flat || []).find(x => x.key === L.plat)?.disc || 'Lei seca'); if (!okD(disc) && !okD(L.name)) continue;
+      for (const [a, n] of Object.entries(L.arts)) if (n >= min) out.push({ kind: 'art', disc, inc: n, k: L.plat, ln: 'i' + L.k, ls: L.name, a, id: 'i:a:' + L.k + '|' + a }); }
+  }
+  if (src.cor && src.cor.on) {
+    const cs = src.cor.cores || ['V', 'L'];
+    for (const L of data.leiseca) { const disc = discNice(L.disc); if (!okD(disc)) continue;
+      for (const [a, c] of Object.entries(L.arts)) if (cs.includes(c)) out.push({ kind: 'art', disc, inc: INC_COR[c], cor: c, k: L.plat, ln: 'i' + L.k, ls: L.nome, a, id: 'i:a:' + L.k + '|' + a }); }
+  }
+  if (src.prec && src.prec.on) {
+    const b = src.prec.banca || 'FGV', min = +src.prec.min || 1, only = src.prec.vinc !== false; const VT = ['SV', 'RG', 'REP', 'IAC', 'STF', 'STJ'];
+    for (const P of data.prec) { const disc = discNice(P.disc); if (!okD(disc)) continue;
+      for (const t of P.temas) { const n = +t.inc[b] || 0; if (n < min) continue;
+        for (const it of t.itens) if (!only || VT.includes(it.tp)) out.push({ kind: 'prec', disc, inc: n, l: it.l, x: it.x, jid: it.jid, tema: t.nome, id: 'i:j:' + it.id }); } }
+  }
+  // o mesmo item por duas fontes (artigo nos dois mapas, precedente em dois temas): fica uma vez, com a maior incidência
+  const m = new Map(); for (const u of out) { const o = m.get(u.id); if (!o || u.inc > o.inc) m.set(u.id, u); }
+  return [...m.values()];
+}
+async function incBuildUnits(c, onMsg) {
+  const s = c.src; const cfg = c.cfg; onMsg && onMsg('Lendo os mapas de incidência do Radar…');
+  if (!LAWS.flat) await loadLaws().catch(() => { });
+  const data = await incData(); const list = incCollect(s, data);
+  const cpm = (cfg.pph || 9) * 3000 / 60; const arts = new Map();
+  for (const u of list) if (u.kind === 'art' && u.k && !arts.has(u.k)) { onMsg && onMsg('Medindo os artigos na LEGIS…'); arts.set(u.k, await lawArticles(u.k).catch(() => null)); }
+  const units = list.map(u => {
+    const x = { ...u }; x.g = s.org === 'disc' ? u.disc : incTier(u.inc);
+    if (u.kind === 'art') { const L = u.k && arts.get(u.k); const hit = L && L.find(y => !y.dup && LK.normArt(y.a) === LK.normArt(u.a)); x.ar = hit ? hit.a : u.a; x.txt = !!hit; x.min = hit ? Math.max(0.5, Math.round(hit.len / cpm * 10) / 10) : Math.round(60 / (cfg.aph || 30) * 10) / 10; }
+    else if (u.kind === 'prec') x.min = +cfg.pmin || 3;
+    else x.min = s.ass && s.ass.nivel === 'subtema' ? (+cfg.tmin || 30) * 2 : (+cfg.tmin || 30);
+    return x;
+  });
+  // do mais cobrado para o menos; empate: disciplina e ordem natural dos artigos
+  units.sort((a, b) => b.inc - a.inc || a.disc.localeCompare(b.disc) || (a.ls || '').localeCompare(b.ls || '') || (parseInt(a.a, 10) || 0) - (parseInt(b.a, 10) || 0));
+  if (s.org !== 'disc') cfg.gorder = INC_TIERS.map(t => t[1]);
+  else { const tot = {}; for (const u of units) tot[u.g] = (tot[u.g] || 0) + u.inc; if (!cfg.gorder || !cfg.gorder.length) cfg.gorder = Object.keys(tot).sort((a, b) => tot[b] - tot[a]); }
+  return units;
+}
+/* ---- formulário ---- */
+async function pfInc(box, c) {
+  const s = c.src; const api = { onGroups: null };
+  s.ass = s.ass || { on: true, banca: 'FGV', nivel: 'ponto', min: 3 }; s.art = s.art || { on: false, banca: 'FGV', min: 3 }; s.cor = s.cor || { on: false, cores: ['V', 'L'] }; s.prec = s.prec || { on: false, banca: 'FGV', min: 5, vinc: true }; s.discs = s.discs || []; s.org = s.org || 'faixa';
+  box.innerHTML = '<p class="muted">Lendo os mapas de incidência do Radar…</p>';
+  let data; try { if (!LAWS.flat) await loadLaws().catch(() => { }); data = await incData(); } catch (e) { box.innerHTML = `<div class="banner warn">Não consegui ler os mapas do Radar: ${esc(e.message)}</div>`; api.collect = () => { }; api.groups = () => []; return api; }
+  const allDiscs = [...new Set([...Object.values(data.inc).flat().map(d => discNice(d.d)), ...data.leiseca.map(L => discNice(L.disc)), ...data.prec.map(P => discNice(P.disc))])].sort((a, b) => a.localeCompare(b));
+  const bsel = (id, v) => `<select id="${id}">${Object.entries(INC_BANCA).map(([k, t]) => `<option value="${k}" ${v === k ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
+  const draw = () => {
+    const list = incCollect(s, data); const by = { tema: 0, art: 0, prec: 0 }; list.forEach(u => by[u.kind]++);
+    const tiers = {}; list.forEach(u => { const t = incTier(u.inc); tiers[t] = (tiers[t] || 0) + 1; });
+    box.innerHTML = `<p class="small muted" style="text-align:justify">Marque as fontes. Todas vêm do Radar de editais (aba Mais cobrados). O cronograma começa pelo que mais cai; os itens com a mesma incidência seguem por disciplina.</p>
+    <div class="incsrc ${s.ass.on ? 'on' : ''}"><label class="ckl"><input type="checkbox" id="iA" ${s.ass.on ? 'checked' : ''}> <b>Assuntos mais cobrados</b></label><div class="row small">${bsel('iAb', s.ass.banca)}<label>nível <select id="iAn"><option value="ponto" ${s.ass.nivel === 'ponto' ? 'selected' : ''}>ponto (mais detalhado)</option><option value="subtema" ${s.ass.nivel === 'subtema' ? 'selected' : ''}>subtema</option></select></label><label>cobrado ao menos <input type="number" id="iAm" value="${s.ass.min}" min="1" style="width:58px">×</label></div></div>
+    <div class="incsrc ${s.art.on ? 'on' : ''}"><label class="ckl"><input type="checkbox" id="iR" ${s.art.on ? 'checked' : ''}> <b>Artigos de lei mais cobrados</b> <span class="small muted">(${Object.values(data.mapleg).reduce((a, l) => Math.max(a, l.length), 0)} diplomas mapeados)</span></label><div class="row small">${bsel('iRb', s.art.banca)}<label>cobrado ao menos <input type="number" id="iRm" value="${s.art.min}" min="1" style="width:58px">×</label></div></div>
+    <div class="incsrc ${s.cor.on ? 'on' : ''}"><label class="ckl"><input type="checkbox" id="iC" ${s.cor.on ? 'checked' : ''}> <b>Lei seca da magistratura estadual, pelas cores</b> <span class="small muted">(${data.leiseca.length} normas)</span></label><div class="row small">${[['V', 'vermelho — maior prioridade'], ['L', 'laranja — intermediária'], ['A', 'amarelo — menor entre os destacados']].map(([k, t]) => `<label><input type="checkbox" data-cor="${k}" ${s.cor.cores.includes(k) ? 'checked' : ''}> ${t}</label>`).join('')}</div></div>
+    <div class="incsrc ${s.prec.on ? 'on' : ''}"><label class="ckl"><input type="checkbox" id="iP" ${s.prec.on ? 'checked' : ''}> <b>Precedentes dos temas mais cobrados</b></label><div class="row small">${bsel('iPb', s.prec.banca)}<label>tema cobrado ao menos <input type="number" id="iPm" value="${s.prec.min}" min="1" style="width:58px">×</label><label><input type="checkbox" id="iPv" ${s.prec.vinc !== false ? 'checked' : ''}> só súmulas, súmulas vinculantes, repercussão geral, repetitivos e IAC</label></div></div>
+    <div class="jf"><div class="small muted">Disciplinas (sem nenhuma marcada, entram todas)</div><div class="chipsel">${allDiscs.map(d => `<button type="button" data-di="${esc(d)}" class="${s.discs.includes(d) ? 'on' : ''}">${esc(d)}</button>`).join('')}</div></div>
+    <div class="row" style="margin-top:8px"><label>Organizar <select id="iO"><option value="faixa" ${s.org !== 'disc' ? 'selected' : ''}>por faixa de incidência (o que mais cai primeiro, de todas as disciplinas)</option><option value="disc" ${s.org === 'disc' ? 'selected' : ''}>por disciplina (o que mais cai primeiro em cada uma)</option></select></label></div>
+    <div class="row small" style="margin-top:8px"><label>Tempo por ${s.ass.nivel === 'subtema' ? 'subtema (o dobro do ponto)' : 'ponto'} <input type="number" id="iT" value="${c.cfg.tmin || 30}" min="5" step="5" style="width:64px"> min</label><label>por precedente <input type="number" id="iTp" value="${c.cfg.pmin || 3}" min="1" style="width:56px"> min</label><span class="muted">artigos: pelo tamanho do texto na LEGIS (ritmo em “Quando estudar”)</span></div>
+    <div class="banner" style="margin-top:10px"><b>${list.length.toLocaleString('pt-BR')} itens</b>${list.length ? ': ' + [by.tema && by.tema + ' assuntos', by.art && by.art + ' artigos', by.prec && by.prec + ' precedentes'].filter(Boolean).join(', ') : ' — marque ao menos uma fonte ou diminua o mínimo'}.${list.length ? '<br>' + INC_TIERS.map(t => tiers[t[1]] ? `${t[1]}: ${tiers[t[1]]}` : '').filter(Boolean).join(' · ') : ''}</div>`;
+  };
+  const collect = () => {
+    if (!$('#iA', box)) return;
+    s.ass = { on: $('#iA', box).checked, banca: $('#iAb', box).value, nivel: $('#iAn', box).value, min: +$('#iAm', box).value || 1 };
+    s.art = { on: $('#iR', box).checked, banca: $('#iRb', box).value, min: +$('#iRm', box).value || 1 };
+    s.cor = { on: $('#iC', box).checked, cores: $$('[data-cor]', box).filter(x => x.checked).map(x => x.dataset.cor) };
+    s.prec = { on: $('#iP', box).checked, banca: $('#iPb', box).value, min: +$('#iPm', box).value || 1, vinc: $('#iPv', box).checked };
+    s.org = $('#iO', box).value; c.cfg.tmin = +$('#iT', box).value || 30; c.cfg.pmin = +$('#iTp', box).value || 3;
+  };
+  box.onchange = () => { collect(); if (s.org === 'disc' && c.cfg.order !== 'rot') { c.cfg.order = 'rot'; c.cfg.gpd = c.cfg.gpd || 2; } draw(); api.onGroups && api.onGroups(); };
+  box.onclick = e => { const b = e.target.closest('[data-di]'); if (!b) return; collect(); const i = s.discs.indexOf(b.dataset.di); if (i >= 0) s.discs.splice(i, 1); else s.discs.push(b.dataset.di); draw(); api.onGroups && api.onGroups(); };
+  draw();
+  api.collect = collect;
+  api.groups = () => { collect(); if (s.org !== 'disc') return INC_TIERS.map(t => t[1]); const tot = {}; for (const u of incCollect(s, data)) tot[u.disc] = (tot[u.disc] || 0) + u.inc; return Object.keys(tot).sort((a, b) => tot[b] - tot[a]); };
+  return api;
 }
 
 /* ===================== Hoje: metas de todos os cronogramas, atrasados, provas, continuar lendo, tarefas e lembretes ===================== */

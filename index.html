@@ -522,6 +522,9 @@ body.dark .k-lei,body.dark .k-pdf,body.dark .k-docx{filter:saturate(.9)}
 @media (pointer:coarse){.card,details.mod,.q,.fc{backdrop-filter:none;-webkit-backdrop-filter:none;background:var(--glass-solid)}}
 @media (prefers-reduced-transparency:reduce){:root{--panel:rgba(255,255,255,.94);--panel2:rgba(250,251,253,.96)}body.dark{--panel:rgba(28,34,48,.96);--panel2:rgba(34,41,57,.96)}}
 .outline label.haslk a::after{content:' 🔗';font-size:11px}
+.lkf{display:flex;flex-wrap:wrap;gap:5px;margin:2px 0 6px}.lkf .chip{padding:3px 9px;font-size:12px}.lkf .chip.on{background:var(--accsoft);border-color:color-mix(in srgb,var(--acc) 50%,transparent);color:var(--acc)}.lkpop{max-width:520px}
+.popup.lkpop{display:flex!important;flex-direction:column!important;align-items:stretch!important;flex-wrap:nowrap!important;width:min(520px,94vw);max-width:min(520px,94vw);gap:0}
+.popup.lkpop .lkitem .lka .btn{padding:4px 8px}
 </style></head>
 <body><div style="padding:40px;font-family:sans-serif">Carregando a plataforma…</div>
 <script>/**
@@ -988,6 +991,7 @@ async function importAll(obj) {
   for (const k in obj.ann || {}) { await DB.put('kv', 'ann:' + k, obj.ann[k]); annCache.set(k, obj.ann[k]); }
   for (const k in obj.docs || {}) await DB.put('docs', k, obj.docs[k]);
   if (obj.leisIndice) await DB.put('cache', 'leis_indice', obj.leisIndice);
+  if (typeof LK !== 'undefined') LK.ix = null;
   D.settings.lastBackupSeen = obj.savedAt; await DB.put('kv', 'sec:settings', D.settings);
 }
 async function doBackup(force = false) {
@@ -1456,6 +1460,7 @@ async function openPdfView(v, f, startPage) {
   P.pages.forEach(d => d && P.obs.observe(d));
   setTool('read'); updateSwatches(); updateZoomLbl();
   goPage(P.cur, false);
+  setTimeout(() => { if (P.f === f) ALK.ensurePdf(f); }, 2500); // vínculos automáticos deste PDF
   // carrega tamanhos reais em segundo plano
   (async () => { for (let i = 2; i <= n; i++) { if (!P.doc || P.f !== f) return; try { const pg = await P.doc.getPage(i); const vp = pg.getViewport({ scale: 1 }); if (Math.abs(vp.width - P.base[i].w) > 1 || Math.abs(vp.height - P.base[i].h) > 1) { P.base[i] = { w: vp.width, h: vp.height, known: true }; sizePage(i); } else P.base[i].known = true; } catch { } if (i % 20 === 0) await sleep(5); } })();
   bindPdfEvents(v, pagesEl);
@@ -3078,13 +3083,14 @@ function viewPerfil(v) {
   $('#ptts').onclick = ttsSettings;
   v.addEventListener('change', e => { const h = e.target.dataset.hide, o = e.target.dataset.ord; if (h !== undefined) { D.settings.collections[h] = { ...(D.settings.collections[h] || {}), hidden: e.target.checked }; save('settings'); } if (o !== undefined) { D.settings.collections[o] = { ...(D.settings.collections[o] || {}), order: e.target.value === '' ? undefined : +e.target.value }; save('settings'); } });
   $('#pwipe').onclick = async () => { if (await confirmBox('Apagar TODOS os dados deste navegador (progresso, grifos, cronograma, flashcards…)? Faça um backup antes.', 'Apagar tudo', true)) { for (const s of ['kv', 'docs', 'files', 'cache']) await DB.clear(s); location.reload(); } };
+  alkCard(v);
 }
 
 /* ===================== INÍCIO ===================== */
 async function boot() {
   try { await DB.open(); } catch (e) { document.body.innerHTML = '<p style="padding:30px">Não foi possível abrir o armazenamento do navegador: ' + esc(e.message) + '</p>'; return; }
   await loadData(); TTS.init();
-  if (PANE) { shell(); LK.bar(); return paneBoot(); }
+  if (PANE) { shell(); LK.bar(); setTimeout(() => ALK.start(), 4000); return paneBoot(); }
   if (D.settings.sideOpenSet !== true && (matchMedia('(pointer:coarse)').matches || innerWidth < 1200)) { D.settings.sideOpen = false; D.settings.sideOpenSet = true; save('settings'); }
   shell();
   if (D.settings.tts.engine === 'faber') setTimeout(() => FABER.load().catch(e => console.warn('faber', e.message)), 1500); // pré-carrega a voz para começar sem espera
@@ -3095,11 +3101,33 @@ async function boot() {
   else { FS.mode = null; route(); }
   if (splitCfg().on) splitOpen();
   LK.bar();
+  setTimeout(() => ALK.start(), 3000);
   for (const ev of ['touchend', 'click', 'keydown']) document.addEventListener(ev, faberGesture, { passive: true, capture: true });
   setInterval(() => { if (dirtyBackup) doBackup().catch(() => { }); }, 60000);
   document.addEventListener('visibilitychange', () => { if (document.hidden) { flushSaves(); doBackup().catch(() => { }); } });
 }
 window.addEventListener('DOMContentLoaded', boot);
+
+/* ---- Perfil: vínculos automáticos ---- */
+function alkCard(v) {
+  const box = el(`<div class="card" style="margin-top:14px"><h3 style="margin-top:0">🔗 Vínculos automáticos</h3>
+    <p class="small muted">Criados a partir das citações explícitas: julgados ↔ artigos de lei, remissões entre artigos de lei, páginas de PDF ↔ leis e julgados, precedentes do Radar ↔ julgados e artigos. Aparecem iguais aos que você cria à mão. Se apagar um deles (✕), ele não volta.</p>
+    <div id="alkst" class="small"></div>
+    <div class="row" style="margin-top:10px"><button class="btn" id="alkupd">Atualizar leis e julgados</button><button class="btn" id="alkpdf">Processar todos os PDFs</button><button class="btn" id="alkstop" hidden>Parar</button></div>
+    <div class="prog" id="alkbar" style="margin-top:10px" hidden><i style="width:0%"></i></div><div class="small muted" id="alkmsg" style="margin-top:6px"></div></div>`);
+  v.appendChild(box);
+  const st = () => { const s = ALK.stats(); $('#alkst', box).innerHTML = `Julgados ↔ leis: <b>${(s.jur || 0).toLocaleString('pt-BR')}</b> · remissões entre leis: <b>${(s.laws || 0).toLocaleString('pt-BR')}</b> · PDFs: <b>${(s.pdf || 0).toLocaleString('pt-BR')}</b> · Radar: <b>${(s.radar || 0).toLocaleString('pt-BR')}</b> · seus vínculos manuais: <b>${LK.items().length}</b>`; };
+  st();
+  $('#alkupd', box).onclick = async () => { $('#alkmsg', box).textContent = 'Atualizando…'; await ALK.runLaws(true); await ALK.runJur(true); LK.rebuild(); st(); $('#alkmsg', box).textContent = 'Pronto.'; };
+  $('#alkpdf', box).onclick = async () => {
+    const n = CAT.filter(f => f.kind === 'pdf').length;
+    if (FS.mode === 'gdrive' && !(await confirmBox(`São ${n} PDFs, e pelo Google Drive cada um precisa ser baixado. É mais rápido fazer isto no computador (os resultados vêm para cá pela pasta). Continuar mesmo assim?`, 'Continuar'))) return;
+    const stop = { stop: false }; const bar = $('#alkbar', box), msg = $('#alkmsg', box);
+    bar.hidden = false; $('#alkstop', box).hidden = false; $('#alkpdf', box).disabled = true; $('#alkstop', box).onclick = () => { stop.stop = true; msg.textContent = 'Parando depois deste arquivo…'; };
+    const r = await ALK.batchPdfs((d, t, name, made) => { bar.firstElementChild.style.width = Math.round(d * 100 / t) + '%'; msg.textContent = `${d} de ${t} PDFs · ${made.toLocaleString('pt-BR')} vínculos novos · ${name}`; if (d % 10 === 0) st(); }, stop);
+    LK.rebuild(); st(); $('#alkstop', box).hidden = true; $('#alkpdf', box).disabled = false; msg.textContent = `Concluído: ${r.done} PDFs verificados. Os resultados foram gravados na pasta para o iPad.`;
+  };
+}
 
 /* ===================== Voz Faber (Piper) — síntese local, rápida ===================== */
 // Os arquivos binários (modelo .onnx, piper_phonemize.data/.wasm e ort-wasm-simd.wasm) vêm da pasta do
@@ -3681,7 +3709,7 @@ window.addEventListener('message', async e => {
   const m = e.data; if (!m || !m.__pe) return;
   if (e.source !== splitOther()) return; // só aceita mensagens da outra tela da plataforma
   if (m.t === 'reply') { const p = SPLIT.reqs.get(m.id); if (!p) return; SPLIT.reqs.delete(m.id); if (m.err) { const er = new Error(m.err); er.notHere = m.notHere; p.rej(er); } else p.res(m.v); return; }
-  if (m.t === 'sec') { if (saveTimers[m.sec]) return; D[m.sec] = m.data; if (m.sec === 'settings') applySettings(); if (m.sec === 'links') LK.refresh(); if (m.sec === 'catalog' && D.catalog.files?.length) buildCatalog(D.catalog.files); if (m.sec === 'userlaws' && typeof flattenLaws === 'function' && LAWS.tree) flattenLaws(); if (!PANE && m.sec !== 'catalog' && m.sec !== 'meta') { dirtyBackup = true; scheduleBackup(); } if (!PANE) updateTopChips(); return; }
+  if (m.t === 'sec') { if (saveTimers[m.sec]) return; D[m.sec] = m.data; if (m.sec === 'settings') applySettings(); if (m.sec === 'links') { LK.ix = null; LK.refresh(); } if (m.sec === 'catalog' && D.catalog.files?.length) buildCatalog(D.catalog.files); if (m.sec === 'userlaws' && typeof flattenLaws === 'function' && LAWS.tree) flattenLaws(); if (!PANE && m.sec !== 'catalog' && m.sec !== 'meta') { dirtyBackup = true; scheduleBackup(); } if (!PANE) updateTopChips(); return; }
   if (m.t === 'ann') { if (!saveTimers['ann:' + m.key]) annCache.set(m.key, m.arr); if (!PANE) { dirtyBackup = true; scheduleBackup(); } return; }
   if (m.t === 'jxrec') { JX.remote(m.ids, m.del); return; }
   if (m.t === 'dirty') { if (!PANE) { dirtyBackup = true; scheduleBackup(); } return; }
@@ -3916,7 +3944,7 @@ document.addEventListener('click', e => {
 
 /* ===================== Base de julgados (Jurisprudentia incorporado) =====================
    Gerado por jx/make_jx.py a partir do app original; edite jx/integ.js ou o gerador. */
-const JX_CSS = "\n:host{\n  --surface:var(--panel,#fff); --surface2:var(--panel2,#f9faf7);\n  --accent:var(--acc,#5f9e1d); --accent-ink:#ffffff; --accent-soft:var(--accsoft,#eef6e2); --star:#b07d0a; --danger:#a3312b; --mark:#fbe7a1;\n  --chip:#edf0e8; --shadow:0 1px 2px rgba(0,0,0,.05),0 3px 12px rgba(0,0,0,.04);\n  --serif: Cambria, \"Iowan Old Style\", \"Palatino Linotype\", Georgia, serif;\n  --sans: \"Segoe UI\", Inter, Roboto, system-ui, -apple-system, sans-serif;\n  display:flex;flex-direction:column;height:100%;min-height:0;position:relative;overflow:hidden;container-type:inline-size;\n  background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:15px;line-height:1.45\n}\n:host(.dark){ --accent-ink:#0f1a15; --star:#e2b43c; --danger:#e07a73; --mark:#5c4b12; --chip:#2a3229; --shadow:0 1px 2px rgba(0,0,0,.4) }\n*{box-sizing:border-box}\nbutton,input,select,textarea{font:inherit;color:inherit}\nbutton{cursor:pointer}\na{color:var(--accent)}\nmark{background:var(--mark);color:inherit;padding:0 1px;border-radius:2px}\n\n/* header */\n.top{position:relative;flex:0 0 auto;z-index:30;background:var(--surface);border-bottom:1px solid var(--line);box-shadow:var(--shadow)}\n.top-row{display:flex;gap:10px;align-items:center;padding:10px 16px;flex-wrap:wrap}\n.brand{display:flex;align-items:baseline;gap:8px;margin-right:6px;min-width:0}\n.brand h1{font-family:var(--serif);font-weight:400;font-size:22px;margin:0;letter-spacing:.2px}\n.brand small{color:var(--muted);font-size:12px}\n.search{flex:1 1 340px;display:flex;gap:6px;min-width:0}\n.search input{flex:1;min-width:0}\n.inp{border:1px solid var(--line);background:var(--surface2);border-radius:8px;padding:8px 10px;outline:none}\n.inp:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}\n.btn{border:1px solid var(--line);background:var(--surface2);border-radius:8px;padding:7px 11px;white-space:nowrap}\n.btn:hover{border-color:var(--accent)}\n.btn.pri{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}\n.btn.danger{color:var(--danger)}\n.btn.sm{padding:4px 8px;font-size:13px}\n.btn.ghost{background:transparent;border-color:transparent}\n.btn.ghost:hover{border-color:var(--line)}\n.actions{display:flex;gap:6px;flex-wrap:wrap}\n.menu-btn{display:none}\n.fclose{display:none}\n\n/* layout */\n.layout{display:grid;grid-template-columns:300px 1fr;gap:0;flex:1;min-height:0}\naside.facets{border-right:1px solid var(--line);background:var(--surface);padding:12px 12px 80px;overflow:auto;min-height:0}\nmain{padding:14px 18px 80px;min-width:0;overflow:auto;min-height:0}\n.facet{border-bottom:1px solid var(--line);padding:8px 0}\n.facet-h{display:flex;align-items:center;justify-content:space-between;gap:6px;cursor:pointer;user-select:none}\n.facet-h span.t{font-size:13px;letter-spacing:.3px;text-transform:uppercase;color:var(--muted)}\n.facet-h .cnt{font-size:12px;color:var(--accent)}\n.facet-body{margin-top:6px}\n.facet.closed .facet-body{display:none}\n.facet .mode{font-size:11px;border:1px solid var(--line);border-radius:10px;padding:1px 7px;background:transparent;color:var(--muted)}\n.facet .mode.and{color:var(--accent);border-color:var(--accent)}\n.fv{display:flex;align-items:flex-start;gap:7px;padding:3px 2px;font-size:13.5px;border-radius:6px;cursor:pointer}\n.fv:hover{background:var(--surface2)}\n.fv input{margin-top:3px;accent-color:var(--accent)}\n.fv .lbl{flex:1;min-width:0;overflow-wrap:anywhere}\n.fv .n{color:var(--muted);font-size:12px}\n.fv.zero{opacity:.45}\n.fsearch{width:100%;margin:2px 0 6px;padding:5px 8px;font-size:13px}\n.more{font-size:12.5px;color:var(--accent);background:none;border:0;padding:4px 2px}\n.yr{display:flex;gap:6px;align-items:center;margin:4px 0 6px;font-size:13px}\n.yr input{width:80px;padding:5px 7px}\n\n/* toolbar & chips */\n.toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}\n.toolbar .count{font-family:var(--serif);font-size:18px}\n.spacer{flex:1}\n.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}\n.chip{background:var(--chip);border-radius:14px;padding:3px 10px;font-size:12.5px;display:inline-flex;gap:6px;align-items:center;border:0}\n.chip b{font-weight:400;color:var(--muted)}\n.chip.x{cursor:pointer}\n.chip.x:hover{outline:1px solid var(--accent)}\n.bulk{display:none;background:var(--accent-soft);border:1px solid var(--accent);border-radius:10px;padding:8px 10px;margin-bottom:10px;gap:6px;flex-wrap:wrap;align-items:center}\n.bulk.on{display:flex}\n\n/* cards */\n.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:10px;box-shadow:var(--shadow);display:grid;grid-template-columns:22px 1fr auto;gap:10px;cursor:pointer}\n.card:hover{border-color:var(--accent)}\n.card .sel{margin-top:4px;accent-color:var(--accent)}\n.card .meta{font-size:12.5px;color:var(--muted);display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:4px}\n.tag{font-size:11.5px;border-radius:10px;padding:1px 8px;background:var(--chip);color:var(--ink)}\n.tag.k{background:var(--accent-soft);color:var(--accent)}\n.card .ttl{font-family:var(--serif);font-size:16.5px;line-height:1.45;text-align:justify;hyphens:auto}\n.card .cit{font-size:12.5px;color:var(--muted);margin-top:5px}\n.card .tags{margin-top:6px;display:flex;flex-wrap:wrap;gap:5px}\n.card .side{display:flex;flex-direction:column;align-items:center;gap:4px}\n.star{background:none;border:0;font-size:20px;line-height:1;color:var(--muted);padding:2px}\n.star.on{color:var(--star)}\n.lido{background:none;border:1px solid var(--line);border-radius:50%;width:24px;height:24px;line-height:20px;font-size:13px;color:var(--muted);padding:0}\n.lido.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}\n.card.is-lido .ttl{opacity:.72}\n.nb{font-size:11.5px;color:var(--accent)}\n.empty{padding:40px;text-align:center;color:var(--muted)}\n\n/* drawer */\n.ov{position:absolute;inset:0;background:rgba(0,0,0,.35);z-index:40;display:none}\n.ov.on{display:block}\n.drawer{position:absolute;top:0;right:0;height:100%;width:min(860px,100%);background:var(--surface);z-index:41;transform:translateX(100%);transition:transform .2s ease;display:flex;flex-direction:column;box-shadow:-4px 0 24px rgba(0,0,0,.15)}\n.drawer.on{transform:none}\n.dh{display:flex;gap:6px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap}\n.db{overflow:auto;padding:16px 22px 60px;flex:1}\n.sec{margin:16px 0}\n.sec h3{font-size:12px;letter-spacing:.6px;text-transform:uppercase;color:var(--muted);font-weight:500;margin:0 0 6px}\n.reading{font-family:var(--serif);font-size:17px;line-height:1.6;text-align:justify;hyphens:auto}\n.reading p{margin:0 0 .65em}\n.ementa{border-left:3px solid var(--accent);padding:4px 0 4px 12px}\n.prec p{font-size:15px;color:var(--ink)}\n.kv{display:grid;grid-template-columns:200px 1fr;gap:4px 12px;font-size:13.5px}\n.kv dt{color:var(--muted)}\n.kv dd{margin:0;overflow-wrap:anywhere}\n.note{background:var(--surface2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px}\n.note .nt{font-family:var(--serif);font-size:16px;white-space:pre-wrap;text-align:justify}\n.note .nm{font-size:12px;color:var(--muted);display:flex;gap:8px;align-items:center;margin-top:6px}\ntextarea.inp{width:100%;min-height:80px;resize:vertical;line-height:1.5}\n.form label{display:block;font-size:12.5px;color:var(--muted);margin:10px 0 3px}\n.form .inp{width:100%}\n.form .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}\n.form textarea.big{min-height:180px;font-family:var(--serif);font-size:15.5px}\n.hint{font-size:12px;color:var(--muted)}\n.badge-ia{font-size:11px;background:#f6e2b3;color:#6b4a00;border-radius:8px;padding:1px 7px}\n\n/* dialogs */\ndialog{border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink);padding:0;width:min(760px,96vw);max-height:92vh;box-shadow:0 10px 40px rgba(0,0,0,.25)}\ndialog::backdrop{background:rgba(0,0,0,.4)}\n.dlg-h{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--line)}\n.dlg-h h2{font-family:var(--serif);font-weight:400;font-size:20px;margin:0}\n.dlg-b{padding:14px 16px;overflow:auto;max-height:calc(92vh - 120px)}\n.dlg-f{display:flex;gap:8px;justify-content:flex-end;padding:10px 16px;border-top:1px solid var(--line);flex-wrap:wrap}\n.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:12px;flex-wrap:wrap}\n.tabs button{border:0;background:none;padding:8px 12px;border-bottom:2px solid transparent;color:var(--muted)}\n.tabs button.on{color:var(--accent);border-color:var(--accent)}\n.pane{display:none}.pane.on{display:block}\nfieldset{border:1px solid var(--line);border-radius:10px;margin:0 0 12px;padding:8px 12px 12px}\nlegend{font-size:12.5px;color:var(--muted);padding:0 6px}\n.opt{display:flex;gap:8px;align-items:flex-start;margin:6px 0;font-size:14px}\n.opt input{accent-color:var(--accent);margin-top:3px}\n.log{font-family:ui-monospace,Menlo,monospace;font-size:12px;background:var(--surface2);border:1px solid var(--line);border-radius:8px;padding:8px;max-height:160px;overflow:auto;white-space:pre-wrap}\n.cand{border:1px solid var(--line);border-radius:10px;padding:10px;margin:8px 0;background:var(--surface2)}\n.cand .ttl{font-family:var(--serif);text-align:justify}\n.cand.dup{border-color:var(--danger)}\n.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:9px 16px;border-radius:10px;z-index:100;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw}\n.toast.on{opacity:1}\n.status-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--muted);margin-right:5px}\n.status-dot.ok{background:#2e9d62}\n\n\n@container (max-width: 900px){\n  .layout{grid-template-columns:1fr}\n  aside.facets{position:absolute;top:0;left:0;height:100%;width:min(340px,92vw);z-index:45;transform:translateX(-105%);transition:transform .2s;box-shadow:4px 0 24px rgba(0,0,0,.2);padding-top:14px}\n  aside.facets.on{transform:none}\n  .menu-btn{display:inline-block}\n  main{padding:12px 16px 80px}\n  .brand small{display:none}\n  .kv{grid-template-columns:1fr}\n  .kv dt{margin-top:6px}\n  .form .row{grid-template-columns:1fr}\n  .card{grid-template-columns:20px 1fr auto;padding:10px 12px}\n  .db{padding:14px 16px 60px}\n  .top-row{padding:8px 12px}\n  .actions .lbl-txt{display:none}\n  .search{flex-basis:100%;order:3}\n  .search #num{max-width:118px}\n  .search select{max-width:104px}\n  .card .ttl{text-align:left}\n  .fclose{display:inline-block !important}\n}\n\n\n.reading{font-size:var(--readsize,17px)}\n.brand h1{white-space:nowrap}\n.search{min-width:min(100%,400px)}\n@container (max-width: 1250px){.actions .lbl-txt{display:none}}\n.loading{padding:40px;text-align:center;color:var(--muted)}\n.loading .bar{height:6px;border-radius:4px;background:var(--line);overflow:hidden;max-width:360px;margin:14px auto 0}\n.loading .bar i{display:block;height:100%;width:40%;background:var(--accent);animation:jxl 1.2s infinite ease-in-out}\n@keyframes jxl{0%{margin-left:-40%}100%{margin-left:100%}}\n@media (pointer:coarse){.btn{padding:9px 12px}.btn.sm{padding:7px 10px}.star{font-size:24px}.lido{width:30px;height:30px}}\n/* ---- visual único da plataforma (vidro) ---- */\n:host{background:transparent;--serif:var(--font-read,Cambria,Georgia,serif);--sans:var(--font-ui,system-ui,sans-serif);--surface:var(--t-panel);--surface2:var(--t-panel2);--chip:color-mix(in srgb,var(--t-ink) 7%,transparent);--shadow:var(--t-shadow)}\n:host(.dark){--chip:rgba(255,255,255,.08);--mark:#5c4b12}\n.brand h1,.dlg-h h2,.toolbar .count{font-family:var(--font-title,Georgia,serif)}\n.top{background:var(--t-panel);border-bottom:1px solid var(--t-brd);backdrop-filter:saturate(180%) blur(22px);-webkit-backdrop-filter:saturate(180%) blur(22px);box-shadow:var(--t-hi)}\naside.facets{background:var(--t-panel);border-right:1px solid var(--t-brd);backdrop-filter:saturate(170%) blur(18px);-webkit-backdrop-filter:saturate(170%) blur(18px)}\n.card{background:var(--t-panel);border:1px solid var(--t-brd);border-radius:18px;box-shadow:var(--t-hi),var(--t-shadow)}\n.card:hover{border-color:color-mix(in srgb,var(--accent) 45%,transparent)}\n.drawer{background:var(--t-solid);border-left:1px solid var(--t-brd);border-radius:22px 0 0 22px;backdrop-filter:saturate(180%) blur(26px);-webkit-backdrop-filter:saturate(180%) blur(26px)}\n.ov{background:rgba(10,14,24,.22);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}\ndialog{background:var(--t-solid);border:1px solid var(--t-brd);border-radius:24px;backdrop-filter:saturate(180%) blur(26px);-webkit-backdrop-filter:saturate(180%) blur(26px)}\ndialog::backdrop{background:rgba(10,14,24,.3);backdrop-filter:blur(6px)}\n.btn{background:var(--t-panel);border:1px solid var(--t-brd);border-radius:13px;box-shadow:var(--t-hi),0 1px 2px rgba(16,24,40,.06)}\n.btn:hover{background:var(--t-panel2);border-color:color-mix(in srgb,var(--accent) 40%,transparent)}\n.btn.pri{background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 82%,#fff),var(--accent));border-color:color-mix(in srgb,var(--accent) 80%,#000);color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 6px 18px color-mix(in srgb,var(--accent) 35%,transparent)}\n.btn.ghost{background:transparent;box-shadow:none;border-color:transparent}\n.inp{background:var(--t-panel2);border:1px solid var(--t-brd);border-radius:12px}\n.note,.cand,fieldset,.log{background:var(--t-panel2);border-color:var(--t-brd)}\n.tag{border-radius:999px}\n.jtoast,.toast{background:color-mix(in srgb,var(--ink) 82%,transparent);border-radius:999px;backdrop-filter:blur(12px)}\n@media (pointer:coarse){.card{background:var(--t-solid)}}\n";
+const JX_CSS = "\n:host{\n  --surface:var(--panel,#fff); --surface2:var(--panel2,#f9faf7);\n  --accent:var(--acc,#5f9e1d); --accent-ink:#ffffff; --accent-soft:var(--accsoft,#eef6e2); --star:#b07d0a; --danger:#a3312b; --mark:#fbe7a1;\n  --chip:#edf0e8; --shadow:0 1px 2px rgba(0,0,0,.05),0 3px 12px rgba(0,0,0,.04);\n  --serif: Cambria, \"Iowan Old Style\", \"Palatino Linotype\", Georgia, serif;\n  --sans: \"Segoe UI\", Inter, Roboto, system-ui, -apple-system, sans-serif;\n  display:flex;flex-direction:column;height:100%;min-height:0;position:relative;overflow:hidden;container-type:inline-size;\n  background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:15px;line-height:1.45\n}\n:host(.dark){ --accent-ink:#0f1a15; --star:#e2b43c; --danger:#e07a73; --mark:#5c4b12; --chip:#2a3229; --shadow:0 1px 2px rgba(0,0,0,.4) }\n*{box-sizing:border-box}\nbutton,input,select,textarea{font:inherit;color:inherit}\nbutton{cursor:pointer}\na{color:var(--accent)}\nmark{background:var(--mark);color:inherit;padding:0 1px;border-radius:2px}\n\n/* header */\n.top{position:relative;flex:0 0 auto;z-index:30;background:var(--surface);border-bottom:1px solid var(--line);box-shadow:var(--shadow)}\n.top-row{display:flex;gap:10px;align-items:center;padding:10px 16px;flex-wrap:wrap}\n.brand{display:flex;align-items:baseline;gap:8px;margin-right:6px;min-width:0}\n.brand h1{font-family:var(--serif);font-weight:400;font-size:22px;margin:0;letter-spacing:.2px}\n.brand small{color:var(--muted);font-size:12px}\n.search{flex:1 1 340px;display:flex;gap:6px;min-width:0}\n.search input{flex:1;min-width:0}\n.inp{border:1px solid var(--line);background:var(--surface2);border-radius:8px;padding:8px 10px;outline:none}\n.inp:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}\n.btn{border:1px solid var(--line);background:var(--surface2);border-radius:8px;padding:7px 11px;white-space:nowrap}\n.btn:hover{border-color:var(--accent)}\n.btn.pri{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}\n.btn.danger{color:var(--danger)}\n.btn.sm{padding:4px 8px;font-size:13px}\n.btn.ghost{background:transparent;border-color:transparent}\n.btn.ghost:hover{border-color:var(--line)}\n.actions{display:flex;gap:6px;flex-wrap:wrap}\n.menu-btn{display:none}\n.fclose{display:none}\n\n/* layout */\n.layout{display:grid;grid-template-columns:300px 1fr;gap:0;flex:1;min-height:0}\naside.facets{border-right:1px solid var(--line);background:var(--surface);padding:12px 12px 80px;overflow:auto;min-height:0}\nmain{padding:14px 18px 80px;min-width:0;overflow:auto;min-height:0}\n.facet{border-bottom:1px solid var(--line);padding:8px 0}\n.facet-h{display:flex;align-items:center;justify-content:space-between;gap:6px;cursor:pointer;user-select:none}\n.facet-h span.t{font-size:13px;letter-spacing:.3px;text-transform:uppercase;color:var(--muted)}\n.facet-h .cnt{font-size:12px;color:var(--accent)}\n.facet-body{margin-top:6px}\n.facet.closed .facet-body{display:none}\n.facet .mode{font-size:11px;border:1px solid var(--line);border-radius:10px;padding:1px 7px;background:transparent;color:var(--muted)}\n.facet .mode.and{color:var(--accent);border-color:var(--accent)}\n.fv{display:flex;align-items:flex-start;gap:7px;padding:3px 2px;font-size:13.5px;border-radius:6px;cursor:pointer}\n.fv:hover{background:var(--surface2)}\n.fv input{margin-top:3px;accent-color:var(--accent)}\n.fv .lbl{flex:1;min-width:0;overflow-wrap:anywhere}\n.fv .n{color:var(--muted);font-size:12px}\n.fv.zero{opacity:.45}\n.fsearch{width:100%;margin:2px 0 6px;padding:5px 8px;font-size:13px}\n.more{font-size:12.5px;color:var(--accent);background:none;border:0;padding:4px 2px}\n.yr{display:flex;gap:6px;align-items:center;margin:4px 0 6px;font-size:13px}\n.yr input{width:80px;padding:5px 7px}\n\n/* toolbar & chips */\n.toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}\n.toolbar .count{font-family:var(--serif);font-size:18px}\n.spacer{flex:1}\n.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}\n.chip{background:var(--chip);border-radius:14px;padding:3px 10px;font-size:12.5px;display:inline-flex;gap:6px;align-items:center;border:0}\n.chip b{font-weight:400;color:var(--muted)}\n.chip.x{cursor:pointer}\n.chip.x:hover{outline:1px solid var(--accent)}\n.bulk{display:none;background:var(--accent-soft);border:1px solid var(--accent);border-radius:10px;padding:8px 10px;margin-bottom:10px;gap:6px;flex-wrap:wrap;align-items:center}\n.bulk.on{display:flex}\n\n/* cards */\n.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:10px;box-shadow:var(--shadow);display:grid;grid-template-columns:22px 1fr auto;gap:10px;cursor:pointer}\n.card:hover{border-color:var(--accent)}\n.card .sel{margin-top:4px;accent-color:var(--accent)}\n.card .meta{font-size:12.5px;color:var(--muted);display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:4px}\n.tag{font-size:11.5px;border-radius:10px;padding:1px 8px;background:var(--chip);color:var(--ink)}\n.tag.k{background:var(--accent-soft);color:var(--accent)}\n.card .ttl{font-family:var(--serif);font-size:16.5px;line-height:1.45;text-align:justify;hyphens:auto}\n.card .cit{font-size:12.5px;color:var(--muted);margin-top:5px}\n.card .tags{margin-top:6px;display:flex;flex-wrap:wrap;gap:5px}\n.card .side{display:flex;flex-direction:column;align-items:center;gap:4px}\n.star{background:none;border:0;font-size:20px;line-height:1;color:var(--muted);padding:2px}\n.star.on{color:var(--star)}\n.lido{background:none;border:1px solid var(--line);border-radius:50%;width:24px;height:24px;line-height:20px;font-size:13px;color:var(--muted);padding:0}\n.lido.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}\n.card.is-lido .ttl{opacity:.72}\n.nb{font-size:11.5px;color:var(--accent)}\n.empty{padding:40px;text-align:center;color:var(--muted)}\n\n/* drawer */\n.ov{position:absolute;inset:0;background:rgba(0,0,0,.35);z-index:40;display:none}\n.ov.on{display:block}\n.drawer{position:absolute;top:0;right:0;height:100%;width:min(860px,100%);background:var(--surface);z-index:41;transform:translateX(100%);transition:transform .2s ease;display:flex;flex-direction:column;box-shadow:-4px 0 24px rgba(0,0,0,.15)}\n.drawer.on{transform:none}\n.dh{display:flex;gap:6px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap}\n.db{overflow:auto;padding:16px 22px 60px;flex:1}\n.sec{margin:16px 0}\n.sec h3{font-size:12px;letter-spacing:.6px;text-transform:uppercase;color:var(--muted);font-weight:500;margin:0 0 6px}\n.reading{font-family:var(--serif);font-size:17px;line-height:1.6;text-align:justify;hyphens:auto}\n.reading p{margin:0 0 .65em}\n.ementa{border-left:3px solid var(--accent);padding:4px 0 4px 12px}\n.prec p{font-size:15px;color:var(--ink)}\n.kv{display:grid;grid-template-columns:200px 1fr;gap:4px 12px;font-size:13.5px}\n.kv dt{color:var(--muted)}\n.kv dd{margin:0;overflow-wrap:anywhere}\n.note{background:var(--surface2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px}\n.note .nt{font-family:var(--serif);font-size:16px;white-space:pre-wrap;text-align:justify}\n.note .nm{font-size:12px;color:var(--muted);display:flex;gap:8px;align-items:center;margin-top:6px}\ntextarea.inp{width:100%;min-height:80px;resize:vertical;line-height:1.5}\n.form label{display:block;font-size:12.5px;color:var(--muted);margin:10px 0 3px}\n.form .inp{width:100%}\n.form .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}\n.form textarea.big{min-height:180px;font-family:var(--serif);font-size:15.5px}\n.hint{font-size:12px;color:var(--muted)}\n.badge-ia{font-size:11px;background:#f6e2b3;color:#6b4a00;border-radius:8px;padding:1px 7px}\n\n/* dialogs */\ndialog{border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink);padding:0;width:min(760px,96vw);max-height:92vh;box-shadow:0 10px 40px rgba(0,0,0,.25)}\ndialog::backdrop{background:rgba(0,0,0,.4)}\n.dlg-h{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--line)}\n.dlg-h h2{font-family:var(--serif);font-weight:400;font-size:20px;margin:0}\n.dlg-b{padding:14px 16px;overflow:auto;max-height:calc(92vh - 120px)}\n.dlg-f{display:flex;gap:8px;justify-content:flex-end;padding:10px 16px;border-top:1px solid var(--line);flex-wrap:wrap}\n.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:12px;flex-wrap:wrap}\n.tabs button{border:0;background:none;padding:8px 12px;border-bottom:2px solid transparent;color:var(--muted)}\n.tabs button.on{color:var(--accent);border-color:var(--accent)}\n.pane{display:none}.pane.on{display:block}\nfieldset{border:1px solid var(--line);border-radius:10px;margin:0 0 12px;padding:8px 12px 12px}\nlegend{font-size:12.5px;color:var(--muted);padding:0 6px}\n.opt{display:flex;gap:8px;align-items:flex-start;margin:6px 0;font-size:14px}\n.opt input{accent-color:var(--accent);margin-top:3px}\n.log{font-family:ui-monospace,Menlo,monospace;font-size:12px;background:var(--surface2);border:1px solid var(--line);border-radius:8px;padding:8px;max-height:160px;overflow:auto;white-space:pre-wrap}\n.cand{border:1px solid var(--line);border-radius:10px;padding:10px;margin:8px 0;background:var(--surface2)}\n.cand .ttl{font-family:var(--serif);text-align:justify}\n.cand.dup{border-color:var(--danger)}\n.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:9px 16px;border-radius:10px;z-index:100;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw}\n.toast.on{opacity:1}\n.status-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--muted);margin-right:5px}\n.status-dot.ok{background:#2e9d62}\n\n\n@container (max-width: 900px){\n  .layout{grid-template-columns:1fr}\n  aside.facets{position:absolute;top:0;left:0;height:100%;width:min(340px,92vw);z-index:45;transform:translateX(-105%);transition:transform .2s;box-shadow:4px 0 24px rgba(0,0,0,.2);padding-top:14px}\n  aside.facets.on{transform:none}\n  .menu-btn{display:inline-block}\n  main{padding:12px 16px 80px}\n  .brand small{display:none}\n  .kv{grid-template-columns:1fr}\n  .kv dt{margin-top:6px}\n  .form .row{grid-template-columns:1fr}\n  .card{grid-template-columns:20px 1fr auto;padding:10px 12px}\n  .db{padding:14px 16px 60px}\n  .top-row{padding:8px 12px}\n  .actions .lbl-txt{display:none}\n  .search{flex-basis:100%;order:3}\n  .search #num{max-width:118px}\n  .search select{max-width:104px}\n  .card .ttl{text-align:left}\n  .fclose{display:inline-block !important}\n}\n\n\n.reading{font-size:var(--readsize,17px)}\n.brand h1{white-space:nowrap}\n.search{min-width:min(100%,400px)}\n@container (max-width: 1250px){.actions .lbl-txt{display:none}}\n.loading{padding:40px;text-align:center;color:var(--muted)}\n.loading .bar{height:6px;border-radius:4px;background:var(--line);overflow:hidden;max-width:360px;margin:14px auto 0}\n.loading .bar i{display:block;height:100%;width:40%;background:var(--accent);animation:jxl 1.2s infinite ease-in-out}\n@keyframes jxl{0%{margin-left:-40%}100%{margin-left:100%}}\n@media (pointer:coarse){.btn{padding:9px 12px}.btn.sm{padding:7px 10px}.star{font-size:24px}.lido{width:30px;height:30px}}\n/* ---- visual único da plataforma (vidro) ---- */\n:host{background:transparent;--serif:var(--font-read,Cambria,Georgia,serif);--sans:var(--font-ui,system-ui,sans-serif);--surface:var(--t-panel);--surface2:var(--t-panel2);--chip:color-mix(in srgb,var(--t-ink) 7%,transparent);--shadow:var(--t-shadow)}\n:host(.dark){--chip:rgba(255,255,255,.08);--mark:#5c4b12}\n.brand h1,.dlg-h h2,.toolbar .count{font-family:var(--font-title,Georgia,serif)}\n.top{background:var(--t-panel);border-bottom:1px solid var(--t-brd);backdrop-filter:saturate(180%) blur(22px);-webkit-backdrop-filter:saturate(180%) blur(22px);box-shadow:var(--t-hi)}\naside.facets{background:var(--t-panel);border-right:1px solid var(--t-brd);backdrop-filter:saturate(170%) blur(18px);-webkit-backdrop-filter:saturate(170%) blur(18px)}\n.card{background:var(--t-panel);border:1px solid var(--t-brd);border-radius:18px;box-shadow:var(--t-hi),var(--t-shadow)}\n.card:hover{border-color:color-mix(in srgb,var(--accent) 45%,transparent)}\n.drawer{background:var(--t-solid);border-left:1px solid var(--t-brd);border-radius:22px 0 0 22px;backdrop-filter:saturate(180%) blur(26px);-webkit-backdrop-filter:saturate(180%) blur(26px)}\n.ov{background:rgba(10,14,24,.22);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}\ndialog{background:var(--t-solid);border:1px solid var(--t-brd);border-radius:24px;backdrop-filter:saturate(180%) blur(26px);-webkit-backdrop-filter:saturate(180%) blur(26px)}\ndialog::backdrop{background:rgba(10,14,24,.3);backdrop-filter:blur(6px)}\n.btn{background:var(--t-panel);border:1px solid var(--t-brd);border-radius:13px;box-shadow:var(--t-hi),0 1px 2px rgba(16,24,40,.06)}\n.btn:hover{background:var(--t-panel2);border-color:color-mix(in srgb,var(--accent) 40%,transparent)}\n.btn.pri{background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 82%,#fff),var(--accent));border-color:color-mix(in srgb,var(--accent) 80%,#000);color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 6px 18px color-mix(in srgb,var(--accent) 35%,transparent)}\n.btn.ghost{background:transparent;box-shadow:none;border-color:transparent}\n.inp{background:var(--t-panel2);border:1px solid var(--t-brd);border-radius:12px}\n.note,.cand,fieldset,.log{background:var(--t-panel2);border-color:var(--t-brd)}\n.tag{border-radius:999px}\n.jtoast,.toast{background:color-mix(in srgb,var(--ink) 82%,transparent);border-radius:999px;backdrop-filter:blur(12px)}\n@media (pointer:coarse){.card{background:var(--t-solid)}}\n.lkitem{display:flex;gap:8px;align-items:flex-start;justify-content:space-between;padding:7px 8px;border-radius:10px;border:1px solid var(--t-brd);margin:4px 0;background:var(--t-panel2)}\n.lkitem .lkt{flex:1;min-width:0;font-size:13.5px;overflow-wrap:anywhere}.lkitem .lkn{font-size:12px;color:var(--muted);margin-top:2px}.lkitem .lka{display:flex;gap:4px;flex:0 0 auto}\n.lkf{display:flex;flex-wrap:wrap;gap:5px;margin:2px 0 6px}.lkf .chip{cursor:pointer;border:1px solid var(--t-brd)}.lkf .chip.on{background:var(--accent-soft);color:var(--accent)}\n";
 const JX_HTML = "\n<header class=\"top\">\n  <div class=\"top-row\">\n    <button class=\"btn menu-btn\" id=\"btnFacets\" title=\"Filtros\">☰ Filtros</button>\n    <div class=\"brand\"><h1>Julgados</h1><small id=\"jxTotal\">base pessoal de jurisprudência</small></div>\n    <div class=\"search\">\n      <input class=\"inp\" id=\"q\" type=\"search\" placeholder=\"Pesquisa livre — use &quot;frase exata&quot; e -excluir   ( / )\" autocomplete=\"off\">\n      <input class=\"inp\" id=\"num\" type=\"search\" placeholder=\"Nº julgado / tema / súmula\" style=\"max-width:190px\" autocomplete=\"off\">\n      <select class=\"inp\" id=\"scope\" title=\"Onde pesquisar\" style=\"max-width:150px\">\n        <option value=\"all\">Em tudo</option>\n        <option value=\"ementa\">Só ementa/tese</option>\n        <option value=\"explicacao\">Só explicação</option>\n        <option value=\"precedentes\">Só precedentes</option>\n        <option value=\"anotacoes\">Só anotações</option>\n      </select>\n    </div>\n    <div class=\"actions\">\n      <button class=\"btn\" id=\"btnNew\" title=\"Novo julgado\">＋ <span class=\"lbl-txt\">Novo</span></button>\n      <button class=\"btn\" id=\"btnAI\" title=\"Catalogar com IA\">✦ <span class=\"lbl-txt\">Catalogar com IA</span></button>\n      <button class=\"btn\" id=\"btnPrint\" title=\"Imprimir / Word\">⎙ <span class=\"lbl-txt\">Imprimir</span></button>\n      <button class=\"btn\" id=\"btnBackup\" title=\"Acervo: download, upload, Google Drive\">⇅ <span class=\"lbl-txt\">Acervo</span></button>\n      <button class=\"btn\" id=\"btnTts\" title=\"Ouvir (o julgado aberto ou a lista de resultados)\">🔊</button>\n      <button class=\"btn\" id=\"btnPdfs\" title=\"PDFs de jurisprudência da pasta (JusRATIO, teses, informativos)\">📄 <span class=\"lbl-txt\">PDFs</span></button>\n      <button class=\"btn\" id=\"btnCfg\" title=\"Configurações\">⚙</button>\n    </div>\n  </div>\n</header>\n\n<div class=\"layout\">\n  <aside class=\"facets\" id=\"facets\"></aside>\n  <main>\n    <div class=\"chips\" id=\"chips\"></div>\n    <div class=\"bulk\" id=\"bulk\"></div>\n    <div class=\"toolbar\">\n      <span class=\"count\" id=\"count\"></span>\n      <span class=\"spacer\"></span>\n      <label class=\"hint\"><input type=\"checkbox\" id=\"selAll\"> selecionar resultados</label>\n      <select class=\"inp\" id=\"sort\" style=\"padding:6px 8px\">\n        <option value=\"relev\">Relevância</option>\n        <option value=\"anoDesc\">Ano: mais recentes</option>\n        <option value=\"anoAsc\">Ano: mais antigos</option>\n        <option value=\"tema\">Tema (A–Z)</option>\n        <option value=\"origem\">Ordem do acervo</option>\n        <option value=\"incl\">Incluídos por último</option>\n        <option value=\"edit\">Editados por último</option>\n      </select>\n    </div>\n    <div id=\"results\"></div>\n  </main>\n</div>\n\n<div class=\"ov\" id=\"ov\"></div>\n<section class=\"drawer\" id=\"drawer\" aria-label=\"Julgado\">\n  <div class=\"dh\" id=\"dh\"></div>\n  <div class=\"db\" id=\"db\"></div>\n</section>\n\n<\!-- PRINT -->\n<dialog id=\"dlgPrint\">\n  <div class=\"dlg-h\"><h2>Imprimir ou exportar</h2><button class=\"btn ghost\" data-close>✕</button></div>\n  <div class=\"dlg-b\">\n    <fieldset><legend>Abrangência</legend>\n      <label class=\"opt\"><input type=\"radio\" name=\"pscope\" value=\"one\"> <span id=\"pOneLbl\">Julgado aberto</span></label>\n      <label class=\"opt\"><input type=\"radio\" name=\"pscope\" value=\"sel\"> <span id=\"pSelLbl\">Selecionados</span></label>\n      <label class=\"opt\"><input type=\"radio\" name=\"pscope\" value=\"res\" checked> <span id=\"pResLbl\">Resultados filtrados</span></label>\n    </fieldset>\n    <fieldset><legend>Conteúdo</legend>\n      <select class=\"inp\" id=\"pMode\" style=\"width:100%\">\n        <option value=\"ementa\">Só a ementa / tese</option>\n        <option value=\"explicacao\">Só a explicação</option>\n        <option value=\"ementa_expl\">Ementa e explicação</option>\n        <option value=\"ementa_expl_semid\">Ementa e explicação, sem data e número do julgado (sem identificação)</option>\n        <option value=\"ementa_semid\">Só a ementa, sem data e número do julgado</option>\n        <option value=\"ementa_prec\">Ementa e precedente (identificação)</option>\n        <option value=\"completo\" selected>Julgado completo (ementa, explicação e precedentes)</option>\n      </select>\n      <label class=\"opt\"><input type=\"checkbox\" id=\"pNotes\"> Incluir minhas anotações</label>\n      <label class=\"opt\"><input type=\"checkbox\" id=\"pClass\"> Incluir classificação (ramo, tema, instituto, lei, tipo)</label>\n      <label class=\"opt\"><input type=\"checkbox\" id=\"pNum\" checked> Numerar os itens</label>\n      <label class=\"opt\"><input type=\"checkbox\" id=\"pBreak\"> Um julgado por página</label>\n      <label class=\"opt\"><input type=\"checkbox\" id=\"pScrub\"> Nas versões sem identificação, remover também referências entre parênteses (súmula, tema, informativo)</label>\n      <label class=\"opt\"><input type=\"checkbox\" id=\"pGroup\"> Agrupar por tema</label>\n      <div class=\"row\" style=\"display:flex;gap:10px;align-items:center;margin-top:6px\">\n        <span class=\"hint\">Título do documento</span><input class=\"inp\" id=\"pTitle\" style=\"flex:1\" placeholder=\"(opcional)\">\n        <span class=\"hint\">Fonte</span><select class=\"inp\" id=\"pSize\"><option>11</option><option selected>12</option><option>13</option><option>14</option></select>\n      </div>\n    </fieldset>\n  </div>\n  <div class=\"dlg-f\">\n    <button class=\"btn\" id=\"pDoc\">Exportar Word (.doc)</button>\n    <button class=\"btn pri\" id=\"pGo\">Imprimir</button>\n  </div>\n</dialog>\n\n<\!-- BACKUP / DRIVE -->\n<dialog id=\"dlgBackup\">\n  <div class=\"dlg-h\"><h2>Acervo</h2><button class=\"btn ghost\" data-close>✕</button></div>\n  <div class=\"dlg-b\">\n    <fieldset><legend>Download</legend>\n      <div class=\"actions\">\n        <button class=\"btn pri\" id=\"bDown\">Baixar acervo completo (.json)</button>\n        <button class=\"btn\" id=\"bDownRes\">Baixar só os resultados filtrados</button>\n        <button class=\"btn\" id=\"bCsv\">Planilha (.csv)</button>\n      </div>\n      <p class=\"hint\">O arquivo leva todos os julgados, classificações, estrelas e anotações. As chaves de API não são incluídas.</p>\n    </fieldset>\n    <fieldset><legend>Obsidian / Códex</legend>\n      <p class=\"hint\">Gera um cofre (.zip) com uma nota Markdown por julgado, organizada em pastas por ramo e tema, com propriedades (YAML), etiquetas e links internos para temas, institutos, leis e súmulas. Inclui anotações, estrelas e marcações de lido.</p>\n      <div class=\"actions\">\n        <button class=\"btn pri\" id=\"oAll\">Exportar acervo completo</button>\n        <button class=\"btn\" id=\"oRes\">Exportar só os resultados filtrados</button>\n      </div>\n      <label class=\"opt\"><input type=\"checkbox\" id=\"oHubs\" checked> Criar notas-índice (ramos, temas, institutos, leis e súmulas) com links para os julgados</label>\n      <p class=\"hint\" id=\"oStatus\"></p>\n    </fieldset>\n    <fieldset><legend>Upload</legend>\n      <input type=\"file\" id=\"bFile\" accept=\".json,application/json\">\n      <label class=\"opt\"><input type=\"radio\" name=\"bmode\" value=\"merge\" checked> Mesclar: acrescenta os novos e atualiza os existentes quando a versão do arquivo for mais recente (anotações são somadas)</label>\n      <label class=\"opt\"><input type=\"radio\" name=\"bmode\" value=\"replace\"> Substituir todo o acervo pelo arquivo</label>\n      <button class=\"btn\" id=\"bUp\">Carregar arquivo</button>\n    </fieldset>\n    <fieldset><legend>Pasta de estudos (sincronização entre computador e iPad)</legend>\n      <p id=\"fStatus\" class=\"hint\"></p>\n      <div class=\"actions\">\n        <button class=\"btn pri\" id=\"fSave\">Salvar alterações na pasta agora</button>\n        <button class=\"btn\" id=\"fLoad\">Carregar alterações da pasta</button>\n        <button class=\"btn\" id=\"fBase\">Gravar o acervo atual como acervo-base</button>\n      </div>\n      <p class=\"hint\">Ficam em JUSCONC/_plataforma: o acervo-base (jurisprudencia_acervo.json) e as suas alterações (jurisprudencia_alteracoes.json: edições, julgados novos, estrelas, lidos, anotações e exclusões). As alterações são gravadas sozinhas alguns segundos depois de cada mudança e lidas ao abrir a plataforma; assim o computador e o iPad ficam iguais.</p>\n    </fieldset>\n    <fieldset><legend>Restaurar</legend>\n      <button class=\"btn danger\" id=\"bReset\">Restaurar o acervo-base da pasta (apaga edições e anotações)</button>\n      <button class=\"btn\" id=\"bSeedMerge\">Acrescentar registros do acervo-base que faltarem</button>\n    </fieldset>\n  </div>\n</dialog>\n\n<\!-- CONFIG -->\n<dialog id=\"dlgCfg\">\n  <div class=\"dlg-h\"><h2>Configurações</h2><button class=\"btn ghost\" data-close>✕</button></div>\n  <div class=\"dlg-b\">\n    <div class=\"tabs\" data-tabs=\"cfg\">\n      <button data-pane=\"cIA\" class=\"on\">Inteligência artificial</button>\n      <button data-pane=\"cV\">Vocabulário</button>\n      <button data-pane=\"cA\">Aparência</button>\n    </div>\n    <div class=\"pane on\" id=\"cIA\">\n      <fieldset><legend>Provedor padrão</legend>\n        <label class=\"opt\"><input type=\"radio\" name=\"cProv\" value=\"claude\"> Claude (Anthropic)</label>\n        <label class=\"opt\"><input type=\"radio\" name=\"cProv\" value=\"gemini\"> Gemini (Google)</label>\n      </fieldset>\n      <fieldset><legend>Claude</legend>\n        <label class=\"hint\">Chave de API</label>\n        <input class=\"inp\" id=\"cClaudeKey\" type=\"password\" style=\"width:100%\" placeholder=\"sk-ant-...\">\n        <label class=\"opt\"><input type=\"checkbox\" id=\"cClaudeAuto\"> Usar sempre o modelo mais recente da família\n          <select class=\"inp\" id=\"cClaudeFam\" style=\"padding:3px 6px\"><option value=\"opus\">Opus</option><option value=\"sonnet\">Sonnet</option><option value=\"haiku\">Haiku</option><option value=\"\">qualquer</option></select></label>\n        <div style=\"display:flex;gap:6px;align-items:center\">\n          <select class=\"inp\" id=\"cClaudeModel\" style=\"flex:1\"></select>\n          <button class=\"btn sm\" id=\"cClaudeList\">Atualizar lista</button>\n          <button class=\"btn sm\" id=\"cClaudeTest\">Testar</button>\n        </div>\n      </fieldset>\n      <fieldset><legend>Gemini</legend>\n        <label class=\"hint\">Chave de API</label>\n        <input class=\"inp\" id=\"cGemKey\" type=\"password\" style=\"width:100%\" placeholder=\"AIza...\">\n        <label class=\"opt\"><input type=\"checkbox\" id=\"cGemAuto\"> Usar sempre o modelo mais recente da família\n          <select class=\"inp\" id=\"cGemFam\" style=\"padding:3px 6px\"><option value=\"pro\">Pro</option><option value=\"flash\">Flash</option><option value=\"\">qualquer</option></select></label>\n        <label class=\"opt\"><input type=\"checkbox\" id=\"cGemPrev\"> Admitir versões \"preview\" na escolha automática</label>\n        <div style=\"display:flex;gap:6px;align-items:center\">\n          <select class=\"inp\" id=\"cGemModel\" style=\"flex:1\"></select>\n          <button class=\"btn sm\" id=\"cGemList\">Atualizar lista</button>\n          <button class=\"btn sm\" id=\"cGemTest\">Testar</button>\n        </div>\n      </fieldset>\n      <fieldset><legend>Parâmetros da catalogação</legend>\n        <div style=\"display:flex;gap:12px;flex-wrap:wrap\">\n          <label class=\"hint\">Tamanho do bloco enviado (caracteres) <input class=\"inp\" id=\"cChunk\" type=\"number\" min=\"3000\" step=\"1000\" style=\"width:110px\"></label>\n          <label class=\"hint\">Máximo de tokens de saída <input class=\"inp\" id=\"cMaxTok\" type=\"number\" min=\"2000\" step=\"1000\" style=\"width:110px\"></label>\n        </div>\n      </fieldset>\n      <p class=\"hint\">As chaves ficam guardadas apenas neste navegador (IndexedDB) e são enviadas somente aos provedores escolhidos.</p>\n    </div>\n    <div class=\"pane\" id=\"cV\">\n      <p class=\"hint\">Renomear ou mesclar um termo em todo o acervo (por exemplo, unificar dois temas).</p>\n      <div class=\"form\">\n        <label>Campo</label>\n        <select class=\"inp\" id=\"vField\"></select>\n        <label>Termo atual</label>\n        <input class=\"inp\" id=\"vFrom\" list=\"vList\">\n        <datalist id=\"vList\"></datalist>\n        <label>Novo termo (deixe vazio para excluir o termo de todos os registros)</label>\n        <input class=\"inp\" id=\"vTo\">\n      </div>\n      <div style=\"margin-top:10px\"><button class=\"btn pri\" id=\"vGo\">Aplicar</button></div>\n    </div>\n    <div class=\"pane\" id=\"cA\">\n      <p class=\"hint\">As cores seguem o modo claro/escuro da plataforma (botão 🌙 no topo).</p>\n      <label class=\"hint\" style=\"display:block;margin-top:10px\">Tamanho do texto de leitura <input class=\"inp\" id=\"cRead\" type=\"number\" min=\"14\" max=\"24\" style=\"width:80px\"></label>\n    </div>\n  </div>\n  <div class=\"dlg-f\"><button class=\"btn pri\" id=\"cSave\">Salvar configurações</button></div>\n</dialog>\n\n<\!-- IA IMPORT -->\n<dialog id=\"dlgAI\" style=\"width:min(980px,97vw)\">\n  <div class=\"dlg-h\"><h2>Catalogar decisões com IA</h2><button class=\"btn ghost\" data-close>✕</button></div>\n  <div class=\"dlg-b\">\n    <div class=\"tabs\" data-tabs=\"ai\">\n      <button data-pane=\"aTxt\" class=\"on\">Colar texto</button>\n      <button data-pane=\"aPdf\">Enviar PDF</button>\n      <button data-pane=\"aRev\">Revisão <span id=\"aRevN\"></span></button>\n    </div>\n    <div class=\"pane on\" id=\"aTxt\">\n      <textarea class=\"inp\" id=\"aText\" style=\"min-height:240px\" placeholder=\"Cole aqui uma ou várias decisões, ementas, informativos, súmulas ou teses.\"></textarea>\n    </div>\n    <div class=\"pane\" id=\"aPdf\">\n      <input type=\"file\" id=\"aFile\" accept=\"application/pdf\" multiple>\n      <label class=\"opt\"><input type=\"radio\" name=\"aPdfMode\" value=\"text\" checked> Extrair o texto do PDF no navegador e enviá-lo em blocos (recomendado para PDFs grandes e com texto selecionável)</label>\n      <label class=\"opt\"><input type=\"radio\" name=\"aPdfMode\" value=\"native\"> Enviar o PDF inteiro diretamente à IA (indicado para PDFs digitalizados ou curtos)</label>\n      <p class=\"hint\" id=\"aPdfInfo\"></p>\n    </div>\n    <div class=\"pane\" id=\"aRev\">\n      <div class=\"actions\" style=\"margin-bottom:8px\">\n        <button class=\"btn sm\" id=\"aAll\">Marcar todos</button>\n        <button class=\"btn sm\" id=\"aNone\">Desmarcar todos</button>\n        <button class=\"btn sm\" id=\"aNoDup\">Desmarcar possíveis duplicatas</button>\n      </div>\n      <div id=\"aCands\"><p class=\"hint\">Nada analisado ainda.</p></div>\n    </div>\n    <fieldset style=\"margin-top:12px\"><legend>Opções</legend>\n      <div style=\"display:flex;gap:10px;flex-wrap:wrap;align-items:center\">\n        <label class=\"hint\">Provedor <select class=\"inp\" id=\"aProv\"><option value=\"claude\">Claude</option><option value=\"gemini\">Gemini</option></select></label>\n        <span class=\"hint\" id=\"aModelInfo\"></span>\n      </div>\n      <label class=\"hint\" style=\"display:block;margin-top:8px\">Ramo(s) do Direito a atribuir (além do que a IA identificar)</label>\n      <input class=\"inp\" id=\"aRamo\" list=\"dlRamos\" style=\"width:100%\" placeholder=\"Ex.: Direito Administrativo; Direito Constitucional\">\n      <label class=\"opt\"><input type=\"checkbox\" id=\"aExplain\"> Permitir que a IA redija a explicação quando o material for decisão integral sem explicação (o campo ficará marcado como gerado por IA; a ementa continua literal)</label>\n      <div class=\"log\" id=\"aLog\" style=\"margin-top:8px;display:none\"></div>\n    </fieldset>\n  </div>\n  <div class=\"dlg-f\">\n    <button class=\"btn\" id=\"aStop\" style=\"display:none\">Interromper</button>\n    <button class=\"btn pri\" id=\"aGo\">Analisar e catalogar</button>\n    <button class=\"btn pri\" id=\"aImport\" style=\"display:none\">Incluir selecionados no acervo</button>\n  </div>\n</dialog>\n\n<datalist id=\"dlRamos\"></datalist>\n<datalist id=\"dlTrib\"></datalist>\n\n<div class=\"toast\" id=\"toast\"></div>\n\n";
 const JX = (function () {
   let SR = null, HOST = null;
@@ -5321,7 +5349,7 @@ async function markDeleted(ids) { ids.forEach(i => DELETED.add(i)); await DB.set
     DB.getRec = id => DB.mem ? Promise.resolve(DB.mem.recs.get(id)) : new Promise(res => { const rq = DB.db.transaction('recs').objectStore('recs').get(id); rq.onsuccess = () => res(rq.result); rq.onerror = () => res(undefined); });
   }
   function changed(ids, isDel) {
-    jxScheduleSave();
+    jxScheduleSave(); clearTimeout(changed.t); changed.t = setTimeout(() => { if (typeof ALK !== 'undefined') ALK.runJur(); }, 8000);
     if (typeof splitPost === 'function' && ids.length <= 500) splitPost({ t: 'jxrec', ids, del: !!isDel });
   }
   // registros alterados na outra tela (mesmo banco de dados do navegador)
@@ -5431,6 +5459,36 @@ async function markDeleted(ids) { ids.forEach(i => DELETED.add(i)); await DB.set
     }
     return out.sort((a, b) => b.s - a.s).slice(0, n);
   }
+  /* ---- para os vínculos automáticos ---- */
+  async function allRecs() {
+    if (!RECS.length) {
+      if (!DB.db && !DB.mem) await DB.open(); const all = await DB.all();
+      if (!RECS.length) { RECS = all; RECS.forEach(r => BYID.set(r.id, r)); }
+      if (!RECS.length && !INITP) { try { DB.quiet = DB.quiet || 0; await loadSeed(); await DB.set('baseStamp', await fileStamp(BASE_PATH)); } catch (e) { RECS = []; } } // base ainda não aberta neste aparelho: carrega da pasta
+    }
+    return RECS;
+  }
+  let FX = null;
+  const procKey = (cls, num) => { let c = String(cls || '').toUpperCase().replace(/S$/, ''); if (c === 'ADI') c = 'ADI'; return c + '|' + String(num || '').replace(/\D/g, ''); };
+  function buildFind() {
+    FX = { proc: new Map(), sum: new Map(), tema: new Map(), n: RECS.length };
+    const add = (m, k, id) => { let a = m.get(k); if (!a) m.set(k, a = []); if (!a.includes(id)) a.push(id); };
+    for (const r of RECS) {
+      for (const p of r.processos || []) { const re = /\b(REsps?|AREsp|EREsp|EAREsp|RE|ARE|HC|RHC|RMS|MS|ADIs?|ADC|ADPF|ADO|Rcl|Inq|AP|CC|AI|Pet|SL|SS|STA|IAC|IRDR|PUIL)\s*(?:n[º°o.]*\s*)?(\d{1,3}(?:\.\d{3})+|\d{2,7})/g; let m; while ((m = re.exec(p))) add(FX.proc, procKey(m[1], m[2]), r.id); }
+      if (r.tipoRegistro === 'sumula') { const t = r.titulo || ''; const m = t.match(/S[úu]mula(-TSE)?\s*(vinculante)?\s*(?:n\.?\s*)?(\d{1,4})(?:\s*(?:-|do|da|\/)\s*(STF|STJ|TSE|TST))?/i); if (m) { const trib = m[1] ? 'TSE' : (m[2] ? 'SV' : (m[4] || (r.tribunais || [])[0] || '').toUpperCase()); add(FX.sum, trib + '|' + m[3], r.id); } }
+      const tp = (r.tipos || []).join(' ');
+      for (const t of r.temasRG || []) add(FX.tema, 'RG|' + String(t).replace(/\D/g, ''), r.id);
+      for (const t of r.temasRepetitivos || []) add(FX.tema, 'REP|' + String(t).replace(/\D/g, ''), r.id);
+    }
+  }
+  function find(q) {
+    if (!RECS.length) return []; if (!FX || FX.n !== RECS.length) buildFind();
+    if (q.proc) return (FX.proc.get(procKey(q.proc, q.n)) || []).slice(0, 4);
+    if (q.sum) { if (q.sv) return FX.sum.get('SV|' + q.sum) || []; if (q.trib) return FX.sum.get(q.trib.toUpperCase() + '|' + q.sum) || []; return []; }
+    if (q.tema) { const rg = FX.tema.get('RG|' + q.tema) || [], rp = FX.tema.get('REP|' + q.tema) || []; const l = q.kind === 'RG' ? rg : q.kind === 'REP' ? rp : (rg.length && !rp.length ? rg : rp.length && !rg.length ? rp : []); return l.slice(0, 4); }
+    return [];
+  }
+  function labelOf(id) { const r = BYID.get(id); return r ? jxLabel(r) : null; }
   function linksChanged() { if (!READY) return; renderResults(); if (ST.open && !ST.edit && $('#drawer').classList.contains('on')) renderDrawer(); }
 
   /* ---- montagem na página ---- */
@@ -5461,6 +5519,7 @@ async function markDeleted(ids) { ids.forEach(i => DELETED.add(i)); await DB.set
     }
     const fixL = []; RECS.forEach((r, i) => { if (r.ordem == null) r.ordem = i; if (r.lido === undefined) { r.lido = !!r.lidoOrigem; if (r.lido) fixL.push(r); } }); if (fixL.length) { DB.quiet++; try { await DB.putMany(fixL); } finally { DB.quiet--; } }
     computeDups(); fillDatalists(); render(); READY = true;
+    setTimeout(() => { if (typeof ALK !== 'undefined') ALK.runJur(); }, 2500);
     if (!PANE) await jxLoadChanges(true).catch(() => 0);
     if (!RECS.length) $('#results').innerHTML = `<div class="empty">A base de julgados ainda não está neste aparelho.<br><br>${FS.mode ? 'Não encontrei o arquivo <b>_plataforma/jurisprudencia_acervo.json</b> na pasta de estudos.' : 'Conecte a pasta de estudos (JUSCONC) para carregar os julgados.'}<br><br>Você também pode carregar um arquivo de acervo (.json) em <b>⇅ Acervo › Upload</b>.</div>`;
     const tot = $('#jxTotal'); if (tot) tot.textContent = RECS.length ? RECS.length.toLocaleString('pt-BR') + ' registros' : 'base pessoal de jurisprudência';
@@ -5495,7 +5554,7 @@ async function markDeleted(ids) { ids.forEach(i => DELETED.add(i)); await DB.set
     if (kind === 'jxr') { const l = RESULTS.slice(0, 40); return { label: `${l.length} julgados filtrados`, text: l.map((r, i) => `#${i + 1} ${mainText(r)}\n${(r.explicacao || []).join(' ').slice(0, 900)}\n${shortCit(r)}`).join('\n\n') }; }
     return null;
   }
-  return { mount, active, remote, read: jxRead, aiCtx, aiText, search, linksChanged, get count() { return RECS.length; } };
+  return { mount, active, remote, read: jxRead, aiCtx, aiText, search, linksChanged, allRecs, find, labelOf, get count() { return RECS.length; } };
 
 })();
 
@@ -5695,7 +5754,7 @@ function cardHTML(it,P,extra){if(P&&P.itens)CUR_P=P;
   if(it.obs)h+=`<div class="pc-m">Observação: ${esc(it.obs)}</div>`;
   (it.anex||[]).forEach((a,j)=>{h+=`<details class="lz" data-f="anex" data-j="${j}"><summary>Também: ${esc(a.l)}</summary><div class="tx"></div></details>`});
   if(it.vide&&it.vide.length)h+=`<div class="pc-m">Vide: ${it.vide.map(esc).join('; ')}</div>`;
-  h+=`<div class="pc-m"><button class="pbtn" data-jxq="${esc(it.l)}" title="Procurar na sua base de julgados, ao lado">🗂 Base de julgados</button></div>`;
+  h+=`<div class="pc-m"><button class="pbtn" data-jxq="${esc(it.l)}" data-rid="${esc(it.id||'')}" title="Procurar na sua base de julgados, ao lado">🗂 Base de julgados</button></div>`;
   if(typeof extra==='string')h+=extra;
   return h+`</div></div>`}
 function bindCards(root,P){CUR_P=P;
@@ -6709,8 +6768,15 @@ SR.addEventListener('click',ev=>{
   const a=ev.target.closest('[data-plei]');
   if(a){ev.preventDefault();ev.stopPropagation();const key=platLawFor(LEIS[a.dataset.plei]);if(!key){toast('Esta norma não está na sua pasta LEGIS.');return}
     const h='#/lei/'+encodeURIComponent(key)+(a.dataset.art?'?art='+encodeURIComponent(a.dataset.art):'');if(a.dataset.side==='1')splitHere(h);else location.hash=h;return}
-  const j=ev.target.closest('[data-jxq]');if(j){ev.preventDefault();ev.stopPropagation();splitHere('#/juris?q='+encodeURIComponent(j.dataset.jxq))}
+  const j=ev.target.closest('[data-jxq]');if(j){ev.preventDefault();ev.stopPropagation();const id=RXMAP&&RXMAP[j.dataset.rid];splitHere(id?'#/juris?id='+encodeURIComponent(id):'#/juris?q='+encodeURIComponent(j.dataset.jxq))}
 },true);
+// precedentes do Radar ↔ base de julgados e artigos de lei (vínculos automáticos)
+let RXMAP=null;
+(async()=>{try{if(!LAWS.flat)await loadLaws().catch(()=>{});const all=[];Object.values(PREC).forEach(P=>(P.itens||[]).forEach(it=>all.push(it)));
+  const sig=ALK_V+'|'+all.length+'|'+(LAWS.flat?LAWS.flat.length:0);const c=await DB.get('cache','alk:radar');
+  if(c&&c.sig===sig&&c.map){RXMAP=c.map;LK.setAuto('radar',c.links);return}
+  RXMAP=await ALK.runRadar(all,k=>platLawFor(LEIS[k]));const cc=await DB.get('cache','alk:radar');if(cc){cc.sig=sig;await DB.put('cache','alk:radar',cc)}
+}catch(e){console.warn('radar vínculos',e)}})();
 API={
   active:()=>true,
   refresh(){RD.reset();RS={};rebuild();setAccent();renderPills();render()},
@@ -6776,7 +6842,36 @@ KV.init();
 const LK_COLOR = '#c9b8ff';
 const LK = {
   items() { if (!D.links || !Array.isArray(D.links.items)) D.links = { items: [] }; return D.links.items; },
-  normArt(a) { return String(a || '').trim().replace(/^art(igo)?\.?\s*/i, '').replace(/[º°o]$/i, '').replace(/\./g, '').replace(/\s+/g, '').toUpperCase(); },
+  normArt(a) { return String(a || '').trim().replace(/^art(igo)?\.?\s*/i, '').replace(/[º°]/g, '').replace(/(\d)o(?=-|$)/i, '$1').replace(/\./g, '').replace(/\s+/g, '').toUpperCase(); },
+  /* ---- índice: manuais + automáticos (vínculos automáticos ficam fora do backup; são recalculados) ---- */
+  autoSets: {}, ix: null, ixT: null,
+  setAuto(kind, rows, noRebuild) { LK.autoSets[kind] = rows || []; if (noRebuild) { LK.ix = null; return; } clearTimeout(LK.ixT); LK.ixT = setTimeout(() => { LK.rebuild(); LK.refresh(); }, 300); },
+  epSig(e) { return e.t + '|' + (e.key || e.path || e.id || '') + '|' + (e.t === 'lei' ? LK.normArt(e.art) : e.t === 'pdf' ? (e.page || '') + ':' + (e.rect ? e.rect[1] : '') : ''); },
+  rebuild() {
+    const ix = new Map(); const supp = new Set((D.links && D.links.supp) || []);
+    const put = (k, v) => { let a = ix.get(k); if (!a) ix.set(k, a = []); a.push(v); };
+    const reg = (l, me, other) => {
+      const x = { lk: l, me, other };
+      if (me.t === 'lei') { put('lei|' + me.key, x); if (me.art) put('lei|' + me.key + '|' + LK.normArt(me.art), x); }
+      else if (me.t === 'pdf') { put('pdf|' + me.path, x); put('pdf|' + me.path + '|' + me.page, x); }
+      else put(me.t + '|' + (me.id || me.path), x);
+    };
+    const add = l => { if (l.auto && supp.has(LK.epSig(l.a) + '~' + LK.epSig(l.b))) return; reg(l, l.a, l.b); reg(l, l.b, l.a); };
+    LK.items().forEach(add);
+    let n = 0;
+    for (const [kind, rows] of Object.entries(LK.autoSets)) {
+      for (const r of rows) {
+        let l;
+        if (kind === 'jur' || kind === 'radar') l = { a: { t: 'jur', id: r[0] }, b: { t: 'lei', key: r[1], art: r[2] } };
+        else if (kind === 'laws') l = { a: { t: 'lei', key: r[0], art: r[1] }, b: { t: 'lei', key: r[2], art: r[3] } };
+        else if (kind.startsWith('pdf:')) { const a = { t: 'pdf', path: kind.slice(4), page: r[0], rect: r[3] ? [r[1], r[2], r[3], r[4]] : undefined }; l = { a, b: r[5] === 'L' ? { t: 'lei', key: r[6], art: r[7] } : { t: 'jur', id: r[6] } }; }
+        else continue;
+        l.id = 'a' + kind.length + '.' + (n++); l.auto = kind; add(l);
+      }
+    }
+    LK.ix = ix;
+  },
+  fkey(f) { if (f.t === 'lei') return 'lei|' + f.key + (f.art != null && f.art !== '' ? '|' + LK.normArt(f.art) : ''); if (f.t === 'pdf') return 'pdf|' + f.path + (f.page != null ? '|' + f.page : ''); return f.t + '|' + (f.id || f.path); },
   // a ponta "ep" combina com o filtro "f"? (f pode ser menos específico: só o arquivo, só a lei)
   match(ep, f) {
     if (!ep || !f || ep.t !== f.t) return false;
@@ -6787,7 +6882,7 @@ const LK = {
   },
   same(a, b) { return LK.match(a, b) && LK.match(b, a) && (a.t !== 'pdf' || (a.page === b.page && JSON.stringify(a.rect || null) === JSON.stringify(b.rect || null))); },
   // vínculos que tocam a ponta: [{lk, me, other}]
-  of(f) { const out = []; for (const l of LK.items()) { if (LK.match(l.a, f)) out.push({ lk: l, me: l.a, other: l.b }); else if (LK.match(l.b, f)) out.push({ lk: l, me: l.b, other: l.a }); } return out; },
+  of(f) { if (!f) return []; if (!LK.ix) LK.rebuild(); const a = LK.ix.get(LK.fkey(f)) || []; const seen = new Set(); return a.filter(x => !seen.has(x.lk.id) && seen.add(x.lk.id)); },
   count(f) { return LK.of(f).length; },
   label(ep, short) {
     if (!ep) return '';
@@ -6796,7 +6891,7 @@ const LK = {
     if (ep.t === 'pdf') { const n = ep.path.split('/').pop().replace(/\.pdf$/i, ''); return '📄 ' + n + (ep.page ? ', p. ' + ep.page : '') + (!short && ep.text ? ' — “' + cut(ep.text, 90) + '”' : ''); }
     if (ep.t === 'doc') return '📘 ' + ep.path.split('/').pop() + (!short && ep.text ? ' — “' + cut(ep.text, 90) + '”' : '');
     if (ep.t === 'nota') return '✎ ' + ((D.notes[ep.id] || {}).title || 'Anotação') + (!short && ep.text ? ' — “' + cut(ep.text, 90) + '”' : '');
-    if (ep.t === 'jur') return '🗂 ' + cut(ep.label || ep.id, short ? 70 : 140);
+    if (ep.t === 'jur') return '🗂 ' + cut(ep.label || (typeof JX !== 'undefined' && JX.labelOf(ep.id)) || 'Julgado da base', short ? 70 : 140);
     return '?';
   },
   hash(ep) {
@@ -6815,12 +6910,17 @@ const LK = {
   add(a, b, note) {
     if (LK.same(a, b)) { toast('Os dois lados do vínculo são o mesmo ponto.'); return null; }
     const l = { id: uid(), a: LK.clean(a), b: LK.clean(b), note: note || '', ts: Date.now() };
-    LK.items().push(l); save('links'); addXp && addXp('annot'); LK.refresh();
+    LK.items().push(l); save('links'); LK.ix = null; addXp && addXp('annot'); LK.refresh();
     toast('🔗 Vínculo criado: ' + LK.label(a, true) + ' ↔ ' + LK.label(b, true), 4500);
     return l;
   },
   clean(ep) { const o = { ...ep }; if (o.text) o.text = String(o.text).replace(/\s+/g, ' ').trim().slice(0, 400); Object.keys(o).forEach(k => o[k] == null && delete o[k]); return o; },
-  del(id) { D.links.items = LK.items().filter(l => l.id !== id); save('links'); LK.refresh(); },
+  del(id) {
+    if (String(id).startsWith('a')) { // automático: fica suprimido (não volta ao recalcular)
+      for (const a of (LK.ix ? LK.ix.values() : [])) { const x = a.find(y => y.lk.id === id); if (x) { D.links.supp = D.links.supp || []; D.links.supp.push(LK.epSig(x.lk.a) + '~' + LK.epSig(x.lk.b)); break; } }
+    } else D.links.items = LK.items().filter(l => l.id !== id);
+    save('links'); LK.ix = null; LK.refresh();
+  },
   /* ---- vínculo pendente: começa num lugar e termina em outro (também entre as duas telas) ---- */
   pending() { try { return JSON.parse(localStorage.getItem('lkPending') || 'null'); } catch { return null; } },
   setPending(ep) { try { if (ep) localStorage.setItem('lkPending', JSON.stringify(LK.clean(ep))); else localStorage.removeItem('lkPending'); } catch { } LK.bar(); },
@@ -6881,11 +6981,27 @@ const LK = {
     });
   },
   /* ---- lista de vínculos (painel e balão) ---- */
+  sortList(list) { const o = { lei: 1, jur: 2, pdf: 3, doc: 4, nota: 5 }; return list.slice().sort((a, b) => ((a.lk.auto ? 1 : 0) - (b.lk.auto ? 1 : 0)) || ((o[a.other.t] || 9) - (o[b.other.t] || 9)) || LK.label(a.other, true).localeCompare(LK.label(b.other, true), 'pt', { numeric: true })); },
+  grp(t) { return t === 'nota' ? 'doc' : t; },
+  itemsHTML(list, lim) {
+    return list.slice(0, lim).map(x => `<div class="lkitem" data-lk="${x.lk.id}"><div class="lkt"><div>${esc(LK.label(x.other))}</div>${x.lk.note ? `<div class="lkn">${esc(x.lk.note)}</div>` : ''}</div><div class="lka"><button class="btn sm" data-lko="side" title="Abrir na tela ao lado">◫ Ao lado</button><button class="btn sm" data-lko="here" title="Abrir aqui">Abrir</button><button class="btn sm ghost" data-lko="del" title="Apagar o vínculo">✕</button></div></div>`).join('')
+      + (list.length > lim ? `<button class="btn sm" data-lkmore="1" style="width:100%;margin-top:4px">Mostrar mais (${list.length - lim})</button>` : '');
+  },
   listHTML(list) {
-    return list.map(x => `<div class="lkitem" data-lk="${x.lk.id}"><div class="lkt"><div>${esc(LK.label(x.other))}</div>${x.lk.note ? `<div class="lkn">${esc(x.lk.note)}</div>` : ''}</div><div class="lka"><button class="btn sm" data-lko="side" title="Abrir na tela ao lado">◫ Ao lado</button><button class="btn sm" data-lko="here" title="Abrir aqui">Abrir</button><button class="btn sm ghost" data-lko="del" title="Apagar o vínculo">✕</button></div></div>`).join('');
+    const c = {}; list.forEach(x => { const g = LK.grp(x.other.t); c[g] = (c[g] || 0) + 1; });
+    const chips = list.length > 12 ? `<div class="lkf">${[['all', 'Todos', list.length], ['lei', '⚖️ Leis', c.lei], ['jur', '🗂 Julgados', c.jur], ['pdf', '📄 PDFs', c.pdf], ['doc', '📘 Apostilas e notas', c.doc]].filter(k => k[2]).map((k, i) => `<button class="chip ${i === 0 ? 'on' : ''}" data-lkf="${k[0]}">${k[1]} ${k[2]}</button>`).join('')}</div>` : '';
+    return `<div class="lkwrap" data-f="all" data-lim="40">${chips}<div class="lkitems">${LK.itemsHTML(LK.sortList(list), 40)}</div></div>`;
   },
   bindList(root, list, after) {
+    const sorted = LK.sortList(list);
     root.addEventListener('click', async e => {
+      const f = e.target.closest('[data-lkf]'), more = e.target.closest('[data-lkmore]');
+      if (f || more) {
+        e.stopPropagation(); const w = (f || more).closest('.lkwrap'); if (!w) return;
+        if (f) { w.dataset.f = f.dataset.lkf; w.dataset.lim = 40; w.querySelectorAll('[data-lkf]').forEach(b => b.classList.toggle('on', b === f)); } else w.dataset.lim = +w.dataset.lim + 60;
+        const l = w.dataset.f === 'all' ? sorted : sorted.filter(x => LK.grp(x.other.t) === w.dataset.f);
+        w.querySelector('.lkitems').innerHTML = LK.itemsHTML(l, +w.dataset.lim); return;
+      }
       const b = e.target.closest('[data-lko]'); if (!b) return; e.stopPropagation();
       const row = b.closest('[data-lk]'); const x = list.find(y => y.lk.id === row.dataset.lk); if (!x) return;
       if (b.dataset.lko === 'del') { if (await confirmBox('Apagar este vínculo?', 'Apagar', true)) { LK.del(x.lk.id); after && after(); } return; }
@@ -6901,7 +7017,7 @@ const LK = {
   popover(x, y, ep, title) {
     closePopups(); const list = LK.of(ep); if (!list.length) return;
     const p = el(`<div class="popup lkpop"><div class="small muted" style="padding:2px 4px 6px">${esc(title || ('Vínculos de ' + LK.label(ep, true)))}</div>${LK.listHTML(list)}<div class="row" style="justify-content:flex-end;padding-top:6px"><button class="btn sm" data-lkn="1">🔗 Novo vínculo</button></div></div>`);
-    document.body.appendChild(p); p.style.left = clamp(x, 8, innerWidth - 470) + 'px'; p.style.top = clamp(y, 8, innerHeight - 260) + 'px';
+    document.body.appendChild(p); p.style.left = clamp(x, 8, innerWidth - Math.min(530, innerWidth * .95)) + 'px'; p.style.top = clamp(y, 8, innerHeight - 260) + 'px';
     LK.bindList(p, list, () => p.remove());
     p.querySelector('[data-lkn]').onclick = () => { p.remove(); LK.act(ep); };
   },
@@ -6943,10 +7059,10 @@ const LK = {
     if (!list.length) return;
     const wr = wrap.getBoundingClientRect(), pr = paper.getBoundingClientRect();
     const left = pr.left - wr.left > 44 ? pr.left - wr.left - 38 : pr.right - wr.left - 40;
-    const byNode = new Map();
+    const byNode = new Map(); let artMap = null;
     for (const x of list) {
       let node = null;
-      if (x.me.t === 'lei' && x.me.art) node = [...paper.querySelectorAll('[data-art]')].find(p => LK.normArt(p.dataset.art) === LK.normArt(x.me.art));
+      if (x.me.t === 'lei' && x.me.art) { if (!artMap) { artMap = new Map(); paper.querySelectorAll('[data-art]').forEach(p => { const k = LK.normArt(p.dataset.art); if (!artMap.has(k)) artMap.set(k, p); }); } node = artMap.get(LK.normArt(x.me.art)); if (!node) continue; }
       if (!node && x.me.text) { const t = norm(x.me.text).slice(0, 40); node = [...paper.children].find(p => norm(p.textContent).includes(t)); }
       if (!node) node = paper.firstElementChild;
       if (!node) continue;
@@ -6960,7 +7076,7 @@ const LK = {
       c.onclick = e => { e.stopPropagation(); const b = c.getBoundingClientRect(); const only = xs.map(x => x.lk.id);
         // balão só com os vínculos deste parágrafo
         closePopups(); const p = el(`<div class="popup lkpop"><div class="small muted" style="padding:2px 4px 6px">${esc(f.t === 'lei' && f.art ? 'Vínculos do art. ' + f.art : 'Vínculos deste trecho')}</div>${LK.listHTML(xs)}<div class="row" style="justify-content:flex-end;padding-top:6px"><button class="btn sm" data-lkn="1">🔗 Novo vínculo</button></div></div>`);
-        document.body.appendChild(p); p.style.left = clamp(b.left, 8, innerWidth - 470) + 'px'; p.style.top = clamp(b.bottom + 6, 8, innerHeight - 260) + 'px';
+        document.body.appendChild(p); p.style.left = clamp(b.left, 8, innerWidth - Math.min(530, innerWidth * .95)) + 'px'; p.style.top = clamp(b.bottom + 6, 8, innerHeight - 260) + 'px';
         LK.bindList(p, xs, () => p.remove()); p.querySelector('[data-lkn]').onclick = () => { p.remove(); LK.act(f); }; };
       layer.appendChild(c);
     }
@@ -6983,7 +7099,7 @@ const LK = {
   menu(e, ep, list, title, newLbl, newFn) {
     closePopups(); const b = (e && e.target && e.target.getBoundingClientRect) ? e.target.getBoundingClientRect() : { left: innerWidth / 2 - 200, bottom: 120 };
     const p = el(`<div class="popup lkpop"><div class="small muted" style="padding:2px 4px 6px">${esc(title)}</div>${list.length ? LK.listHTML(list) : '<div class="small muted" style="padding:4px">Nenhum vínculo ainda. Selecione um trecho e toque em 🔗 Vincular, ou use o botão abaixo.</div>'}<div class="row" style="justify-content:flex-end;padding-top:6px;gap:6px">${LK.pending() ? '<button class="btn sm pri" data-lkn="fin">🔗 Concluir o vínculo aqui</button>' : ''}<button class="btn sm" data-lkn="new">🔗 ${esc(newLbl)}</button></div></div>`);
-    document.body.appendChild(p); p.style.left = clamp(b.left, 8, innerWidth - 470) + 'px'; p.style.top = clamp(b.bottom + 6, 8, innerHeight - 300) + 'px';
+    document.body.appendChild(p); p.style.left = clamp(b.left, 8, innerWidth - Math.min(530, innerWidth * .95)) + 'px'; p.style.top = clamp(b.bottom + 6, 8, innerHeight - 300) + 'px';
     LK.bindList(p, list, () => p.remove());
     p.onclick = ev => { const n = ev.target.closest('[data-lkn]'); if (!n) return; p.remove(); if (newFn) return newFn(); LK.act(ep); };
   }
@@ -6998,6 +7114,245 @@ document.addEventListener('mousedown', e => { if (e.target.closest && e.target.c
 document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-lkbtn]'); if (!b) return; e.preventDefault(); e.stopPropagation(); LK.toolbar(e); }, true);
 window.addEventListener('storage', e => { if (e.key === 'lkPending') LK.bar(); });
 window.addEventListener('resize', debounce(() => LK.docDraw(), 250));
+
+/* ===================== Vínculos automáticos =====================
+   Lê as citações explícitas ("art. 23 da Lei 12.016/2009", "art. 5º da CF", "REsp 1.234.567/SC", "Súmula 611/STJ",
+   "Tema 1.234 do STF") e cria vínculos iguais aos manuais:
+   - julgados da base ↔ artigos de lei;  - artigos de lei ↔ artigos (remissões, inclusive dentro da mesma lei);
+   - páginas de PDF ↔ artigos de lei e julgados;  - precedentes do Radar → julgados da base e artigos de lei.
+   Citação vaga ("o artigo anterior", "a lei", sem número) fica de fora. Os resultados ficam no próprio aparelho
+   (cache do navegador) e os dos PDFs também em _plataforma/vinculos_pdfs.json, para o iPad aproveitar. */
+const ALK_V = 3;
+const ALK_CF = { t: 'CF' };
+const ALK_ABBR = [
+  [/^(CF|CR|CRFB|CF\/88|CRFB\/88|Constitui[çc][ãa]o(?: Federal| da Rep[úu]blica)?(?: de 1988)?)$/i, ALK_CF],
+  [/^(CPC|CPC\/15|CPC\/2015|C[óo]digo de Processo Civil)$/i, { n: 13105, y: 2015 }],
+  [/^(CC|CC\/02|CC\/2002|C[óo]digo Civil)$/i, { n: 10406, y: 2002 }],
+  [/^(CP|C[óo]digo Penal)$/i, { n: 2848, y: 1940 }],
+  [/^(CPP|C[óo]digo de Processo Penal)$/i, { n: 3689, y: 1941 }],
+  [/^(CTN|C[óo]digo Tribut[áa]rio Nacional)$/i, { n: 5172, y: 1966 }],
+  [/^(CDC|C[óo]digo de Defesa do Consumidor)$/i, { n: 8078, y: 1990 }],
+  [/^(ECA|Estatuto da Crian[çc]a e do Adolescente)$/i, { n: 8069, y: 1990 }],
+  [/^(CLT|Consolida[çc][ãa]o das Leis do Trabalho)$/i, { n: 5452, y: 1943 }],
+  [/^(LEP|Lei de Execu[çc][ãa]o Penal)$/i, { n: 7210, y: 1984 }],
+  [/^(LINDB)$/i, { n: 4657, y: 1942 }],
+  [/^(LRF|Lei de Responsabilidade Fiscal)$/i, { n: 101, y: 2000 }],
+  [/^(LIA|Lei de Improbidade(?: Administrativa)?)$/i, { n: 8429, y: 1992 }],
+  [/^(Estatuto do Idoso|Estatuto da Pessoa Idosa)$/i, { n: 10741, y: 2003 }],
+  [/^(Lei Maria da Penha)$/i, { n: 11340, y: 2006 }],
+  [/^(Lei de Drogas)$/i, { n: 11343, y: 2006 }]
+];
+const ALK_NAMES = 'CF\\/88|CRFB\\/88|CRFB|CF|CR|CPC\\/2015|CPC\\/15|CPC|CC\\/2002|CC\\/02|CC|CPP|CP|CTN|CDC|ECA|CLT|LEP|LINDB|LRF|LIA|Constitui[çc][ãa]o(?: Federal| da Rep[úu]blica)?(?: de 1988)?|C[óo]digo de Processo Civil|C[óo]digo de Processo Penal|C[óo]digo Civil|C[óo]digo Penal|C[óo]digo Tribut[áa]rio Nacional|C[óo]digo de Defesa do Consumidor|Estatuto da Crian[çc]a e do Adolescente|Consolida[çc][ãa]o das Leis do Trabalho|Lei de Execu[çc][ãa]o Penal|Lei de Responsabilidade Fiscal|Lei de Improbidade(?: Administrativa)?|Estatuto (?:do|da Pessoa) Idos[oa]|Lei Maria da Penha|Lei de Drogas';
+const ALK_RE_ART = /\barts?\.\s*((?:\d{1,4}(?:\.\d{3})?(?:\s*[º°o](?=\s*-\s*[A-Z](?![a-z])))?(?:\s*-\s*[A-Z](?![a-z]))?(?:\s*[º°o](?![\p{L}\d]))?(?:\s*,\s*|\s+(?:e|a|ou|até)\s+)?)+)/giu;
+const ALK_RE_LAW = new RegExp('^[^;()]{0,70}?\\b(?:(?:d[aoe]s?|n[ao]s?|pel[ao])\\s+)?(?:(desta|deste|dessa|desse|nesta|neste)\\s+(?:Lei|C[óo]digo|Constitui[çc][ãa]o|Decreto|Estatuto|Emenda|Medida)|(Lei(?:\\s+Complementar)?|LC|Decreto-Lei|DL|Decreto|Medida Provis[óo]ria|MP|Emenda Constitucional|EC)\\s*(?:n[º°o.]*\\s*)?(\\d{1,3}(?:\\.\\d{3})*|\\d+)(?:\\s*\\/\\s*(\\d{2,4})|,?\\s*de\\s+(?:\\d{1,2}[º°o]?\\s+de\\s+[a-zç]+\\s+de\\s+)?(\\d{4}))?|(' + ALK_NAMES + '))(?![\\p{L}])', 'iu');
+const ALK_RE_JUR = /\b(?:(?:AgRg|AgInt|EDcl|EAg|AgR|ED)\s+n[oa]s?\s+)*(REsps?|AREsp|EREsp|EAREsp|RE|ARE|HC|RHC|RMS|MS|ADIs?|ADC|ADPF|ADO|Rcl|Inq|AP|CC|AI|Pet|SL|SS|STA|IAC|IRDR|PUIL)\s*(?:n[º°o.]*\s*)?(\d{1,3}(?:\.\d{3})+|\d{2,7})(?:\s*[\/-]\s*[A-Z]{2}\b)?/g;
+const ALK_RE_SUM = /\bS[úu]mula\s+(Vinculante\s+)?(?:n[º°o.]*\s*)?(\d{1,4})(?:\s*(?:\/|-|do|da)\s*(STF|STJ|TSE|TST))?/gi;
+const ALK_RE_TEMA = /\bTema(?:s)?\s*(?:n[º°o.]*\s*)?(\d{1,4}(?:\.\d{3})?)((?:[^.;]{0,50}?)(STF|STJ|repercuss[ãa]o geral|repetitiv))?/gi;
+
+const ALK = {
+  lawCache: new Map(), running: {}, pdfSave: null,
+  yearFix(y) { if (!y) return null; y = +y; return y < 100 ? (y > 30 ? 1900 + y : 2000 + y) : y; },
+  lawKey(ref) { // {t:'CF'} | {n, y} → chave da lei na plataforma
+    const id = ref.t === 'CF' ? 'CF' : ref.n + '/' + (ref.y || ''); if (ALK.lawCache.has(id)) return ALK.lawCache.get(id);
+    const k = platLawFor(ref.t === 'CF' ? { t: 'CF' } : { n: ref.n, y: ref.y }); ALK.lawCache.set(id, k); return k;
+  },
+  lawFromMatch(m, ctxKey) {
+    if (!m) return ctxKey || null;
+    if (m[1]) return ctxKey || null; // "desta Lei", "deste Código"
+    if (m[2]) { const n = +String(m[3]).replace(/\./g, ''); const y = ALK.yearFix(m[4] || m[5]); return ALK.lawKey({ n, y }); }
+    if (m[6]) { const nm = m[6].trim(); for (const [re, ref] of ALK_ABBR) if (re.test(nm)) return ALK.lawKey(ref); }
+    return null;
+  },
+  artsOf(list) {
+    const out = []; const toks = list.replace(/[º°o](?![\p{L}])/gu, '').split(/\s*(,|\se\s|\sou\s|\sa\s|\saté\s)\s*/);
+    let prev = null, range = false;
+    for (const t of toks) {
+      if (/^(\sa\s|\saté\s)$/.test(' ' + t.trim() + ' ') || t.trim() === 'a' || t.trim() === 'até') { range = true; continue; }
+      const m = t.match(/^(\d{1,4}(?:\.\d{3})?)(?:\s*-\s*([A-Z]))?$/); if (!m) continue;
+      const a = m[1].replace(/\./g, '') + (m[2] ? '-' + m[2] : '');
+      if (range && prev && !m[2] && /^\d+$/.test(prev)) { for (let i = +prev + 1; i < +a && i - prev <= 12; i++) out.push(String(i)); }
+      out.push(a); prev = a; range = false;
+    }
+    return [...new Set(out)];
+  },
+  // citações de artigos de lei num texto: [{i, key, art}]
+  lawCites(text, ctxKey) {
+    const out = []; ALK_RE_ART.lastIndex = 0; let m;
+    while ((m = ALK_RE_ART.exec(text))) {
+      const tail = text.slice(m.index + m[0].length, m.index + m[0].length + 120);
+      const cut = tail.search(/\barts?\.\s*\d/i); const t2 = cut >= 0 ? tail.slice(0, cut) : tail;
+      const lm = t2.match(ALK_RE_LAW);
+      const key = ALK.lawFromMatch(lm, ctxKey); if (!key) continue;
+      for (const a of ALK.artsOf(m[1])) out.push({ i: m.index, key, art: a });
+    }
+    return out;
+  },
+  // citações de julgados: [{i, ids:[...]}]
+  jurCites(text) {
+    const out = []; let m;
+    ALK_RE_JUR.lastIndex = 0; while ((m = ALK_RE_JUR.exec(text))) { const ids = JX.find({ proc: m[1], n: m[2] }); if (ids.length) out.push({ i: m.index, ids }); }
+    ALK_RE_SUM.lastIndex = 0; while ((m = ALK_RE_SUM.exec(text))) { const ids = JX.find({ sum: +m[2], sv: !!m[1], trib: m[3] }); if (ids.length) out.push({ i: m.index, ids }); }
+    ALK_RE_TEMA.lastIndex = 0; while ((m = ALK_RE_TEMA.exec(text))) { const w = (m[3] || '').toLowerCase(); const kind = /stf|repercuss/.test(w) ? 'RG' : /stj|repetitiv/.test(w) ? 'REP' : null; const ids = JX.find({ tema: +m[1].replace(/\./g, ''), kind }); if (ids.length) out.push({ i: m.index, ids }); }
+    return out;
+  },
+  /* ---- cache no navegador ---- */
+  async cacheGet(k) { try { return await DB.get('cache', 'alk:' + k); } catch { return null; } },
+  async cachePut(k, v) { try { await DB.put('cache', 'alk:' + k, v); } catch { } },
+  /* ---- 1. julgados ↔ leis ---- */
+  async runJur(force) {
+    if (ALK.running.jur) return; ALK.running.jur = true;
+    try {
+      const recs = await JX.allRecs(); if (!recs.length || !LAWS.flat) return;
+      const sig = ALK_V + '|' + recs.length + '|' + recs.reduce((m, r) => (r.modEm || r.editadoEm || '') > m ? (r.modEm || r.editadoEm) : m, '') + '|' + LAWS.flat.length;
+      const c = await ALK.cacheGet('jur');
+      if (!force && c && c.sig === sig) { LK.setAuto('jur', c.links); return; }
+      const links = [];
+      for (let i = 0; i < recs.length; i++) {
+        const r = recs[i]; const t = [r.ementa || r.titulo || '', ...(r.explicacao || [])].join('\n');
+        const seen = new Set();
+        for (const x of ALK.lawCites(t, null)) { const s = x.key + '|' + x.art; if (seen.has(s)) continue; seen.add(s); links.push([r.id, x.key, x.art]); }
+        if (i % 800 === 799) await sleep(0);
+      }
+      await ALK.cachePut('jur', { sig, links }); LK.setAuto('jur', links);
+    } finally { ALK.running.jur = false; }
+  },
+  /* ---- 2. leis ↔ leis ---- */
+  async runLaws(force) {
+    if (ALK.running.laws) return; ALK.running.laws = true;
+    try {
+      if (!LAWS.flat) return;
+      const files = (D.catalog.files || []).filter(f => /^(_plataforma\/)?(LEGIS_textos_.*|leis_textos.*)\.json$/i.test(f.path));
+      const sig = ALK_V + '|' + LAWS.flat.length + '|' + files.map(f => f.path + ':' + (f.size || 0)).join(',');
+      const c = await ALK.cacheGet('laws');
+      if (!force && c && c.sig === sig) { LK.setAuto('laws', c.links); return; }
+      const texts = await ensureTexts(); const links = []; const dp = new DOMParser();
+      for (const l of LAWS.flat) {
+        const t = texts[l.key]; if (!t || !t.html) continue;
+        const doc = dp.parseFromString('<div>' + t.html + '</div>', 'text/html');
+        doc.querySelectorAll('strike,s,del').forEach(n => n.remove());
+        let cur = null; const seen = new Set(); let np = 0;
+        for (const p of doc.querySelectorAll('p,div,li')) {
+          if (++np % 300 === 0) await sleep(0);
+          if (p.querySelector('p,div,li')) continue;
+          const tx = p.textContent.replace(/\s+/g, ' ').trim(); if (!tx) continue;
+          const h = tx.match(/^Art\.?\s*(\d{1,4}(?:\.\d{3})?(?:\s*-\s*[A-Z])?)/i); if (h) cur = LK.normArt(h[1]);
+          if (!cur) continue;
+          const body = h ? tx.slice(h[0].length) : tx;
+          for (const x of ALK.lawCites(body, l.key)) {
+            if (x.key === l.key && LK.normArt(x.art) === cur) continue;
+            const s = cur + '>' + x.key + '|' + x.art; if (seen.has(s)) continue; seen.add(s);
+            links.push([l.key, cur, x.key, x.art]);
+          }
+        }
+        await sleep(0);
+      }
+      await ALK.cachePut('laws', { sig, links }); LK.setAuto('laws', links);
+    } finally { ALK.running.laws = false; }
+  },
+  /* ---- 3. PDFs ↔ leis e julgados ---- */
+  async pdfPage(pdf, n) {
+    const page = await pdf.getPage(n); const vp = page.getViewport({ scale: 1 }); const tc = await page.getTextContent();
+    let s = ''; const at = [];
+    for (const it of tc.items) { if (!it.str) { if (it.hasEOL) s += '\n'; continue; } at.push([s.length, it]); s += it.str + (it.hasEOL ? '\n' : ' '); }
+    const rectAt = i => { let lo = 0, hi = at.length - 1, k = 0; while (lo <= hi) { const mid = (lo + hi) >> 1; if (at[mid][0] <= i) { k = mid; lo = mid + 1; } else hi = mid - 1; }
+      const it = at[k] && at[k][1]; if (!it) return null; const tx = pdfjsLib.Util.transform(vp.transform, it.transform); const fh = Math.hypot(tx[2], tx[3]) || 10;
+      return [Math.round(tx[4]), Math.round(tx[5] - fh), Math.round(Math.max(20, (it.width || 40) * vp.scale)), Math.round(fh * 1.2)]; };
+    const flat = s.replace(/-\n(?=\p{Ll})/gu, '  ').replace(/\n/g, ' ');
+    const cites = [];
+    for (const x of ALK.lawCites(flat, null)) cites.push([n, ...(rectAt(x.i) || [0, 0, 0, 0]), 'L', x.key, x.art]);
+    for (const x of ALK.jurCites(flat)) for (const id of x.ids.slice(0, 4)) cites.push([n, ...(rectAt(x.i) || [0, 0, 0, 0]), 'J', id]);
+    return cites;
+  },
+  fileSig(f) { return String(f.size || 0); }, // só o tamanho: a data muda entre o computador e o Drive
+  async runPdfDoc(f, pdf, onProg) {
+    // f: item do catálogo; pdf: documento pdf.js já aberto
+    const sigf = ALK_V + '|' + ALK.fileSig(f);
+    const c = await ALK.cacheGet('pdf:' + f.path); if (c && c.sig === sigf) { LK.setAuto('pdf:' + f.path, c.cites); return c.cites.length; }
+    await JX.allRecs();
+    const cites = []; const seen = new Set();
+    for (let n = 1; n <= pdf.numPages; n++) {
+      for (const x of await ALK.pdfPage(pdf, n)) { const k = x[0] + '|' + x.slice(5).join('|'); if (seen.has(k)) continue; seen.add(k); cites.push(x); }
+      if (onProg) onProg(n, pdf.numPages);
+      if (n % 5 === 0) await sleep(0);
+    }
+    await ALK.cachePut('pdf:' + f.path, { sig: sigf, cites }); LK.setAuto('pdf:' + f.path, cites); ALK.schedulePdfSave();
+    return cites.length;
+  },
+  async ensurePdf(f) {
+    if (!f || ALK.running['pdf:' + f.path]) return; ALK.running['pdf:' + f.path] = true;
+    try {
+      if (!LAWS.flat) await loadLaws().catch(() => { });
+      const c = await ALK.cacheGet('pdf:' + f.path); if (c && c.sig === ALK_V + '|' + ALK.fileSig(f)) { if (!LK.autoSets['pdf:' + f.path]) LK.setAuto('pdf:' + f.path, c.cites); return; }
+      const file = await FS.getFile(f.path); const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false, disableFontFace: true }).promise;
+      try { await ALK.runPdfDoc(f, pdf); } finally { try { pdf.destroy(); } catch { } }
+    } catch (e) { console.warn('vínculos automáticos (PDF)', e); } finally { delete ALK.running['pdf:' + f.path]; }
+  },
+  async batchPdfs(onProg, stop) {
+    const list = CAT.filter(f => f.kind === 'pdf'); let done = 0, made = 0;
+    initPdfjs(); await JX.allRecs();
+    for (const f of list) {
+      if (stop && stop.stop) break;
+      try {
+        const c = await ALK.cacheGet('pdf:' + f.path);
+        if (!(c && c.sig === ALK_V + '|' + ALK.fileSig(f))) {
+          const file = await FS.getFile(f.path); const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false, disableFontFace: true }).promise;
+          made += await ALK.runPdfDoc(f, pdf); try { pdf.destroy(); } catch { }
+        } else LK.setAuto('pdf:' + f.path, c.cites);
+      } catch (e) { console.warn('PDF', f.path, e.message); }
+      done++; onProg && onProg(done, list.length, f.name, made);
+      await sleep(0);
+    }
+    await ALK.savePdfFile();
+    return { done, made };
+  },
+  // resultados dos PDFs na pasta (o iPad aproveita o que o computador processou)
+  schedulePdfSave() { clearTimeout(ALK.pdfSave); ALK.pdfSave = setTimeout(() => ALK.savePdfFile().catch(() => { }), 8000); },
+  async savePdfFile() {
+    if (!FS.writable()) return; const all = await DB.entries('cache', 'alk:pdf:'); const keys = []; const kix = new Map(); const files = {};
+    const K = k => { if (!kix.has(k)) { kix.set(k, keys.length); keys.push(k); } return kix.get(k); };
+    for (const [k, v] of all) files[k.slice(8)] = { sig: v.sig, c: v.cites.map(x => x[5] === 'L' ? [...x.slice(0, 6), K(x[6]), x[7]] : x) };
+    await FS.writeFile('_plataforma/vinculos_pdfs.json', new Blob([JSON.stringify({ v: ALK_V, savedAt: Date.now(), keys, files })], { type: 'application/json' }));
+  },
+  async loadPdfFile() {
+    let o; try { o = JSON.parse(await FS.readText('_plataforma/vinculos_pdfs.json')); } catch { return 0; }
+    if (!o || o.v !== ALK_V || !o.files) return 0; let n = 0;
+    for (const [path, x] of Object.entries(o.files)) {
+      const f = CATMAP && CATMAP.get ? CATMAP.get(path) : CAT.find(y => y.path === path); if (!f || x.sig !== ALK_V + '|' + ALK.fileSig(f)) continue;
+      const cites = x.c.map(c => c[5] === 'L' ? [...c.slice(0, 6), o.keys[c[6]], c[7]] : c);
+      await ALK.cachePut('pdf:' + path, { sig: x.sig, cites }); n++;
+    }
+    return n;
+  },
+  async loadPdfCache() { for (const [k, v] of await DB.entries('cache', 'alk:pdf:')) LK.setAuto(k.slice(4), v.cites, true); LK.rebuild(); },
+  /* ---- 4. Radar → julgados e leis (chamado pelo Radar ao abrir) ---- */
+  async runRadar(items, leiOf) {
+    // items: [{l, tp, n, proc, r:[[lawKeyRadar, , art, kind]]}]  leiOf(lawKeyRadar) → chave da lei na plataforma
+    await JX.allRecs(); const links = []; const map = {};
+    for (const it of items) {
+      let ids = [];
+      if (it.tp === 'SV') ids = JX.find({ sum: it.n, sv: true });
+      else if (it.tp === 'STF' || it.tp === 'STJ' || it.tp === 'TSE') ids = JX.find({ sum: it.n, trib: it.tp });
+      else if (it.tp === 'RG') ids = JX.find({ tema: it.n, kind: 'RG' });
+      else if (it.tp === 'REP') ids = JX.find({ tema: it.n, kind: 'REP' });
+      if (!ids.length && it.proc) { const m = String(it.proc).match(/([A-Za-z]+)\s*(\d[\d.]*)/); if (m) ids = JX.find({ proc: m[1], n: m[2] }); }
+      if (!ids.length) continue; map[it.id] = ids[0];
+      for (const r of it.r || []) { if (!r[2] || r[3] === 'i' || r[3] === 'c') continue; const key = leiOf(r[0]); if (!key) continue; for (const id of ids.slice(0, 3)) links.push([id, key, LK.normArt(r[2])]); }
+    }
+    await ALK.cachePut('radar', { links, map }); LK.setAuto('radar', links); return map;
+  },
+  /* ---- início ---- */
+  async start() {
+    if (ALK.started) return; ALK.started = true;
+    try {
+      if (!LAWS.flat) await loadLaws().catch(() => { });
+      for (const k of ['jur', 'laws', 'radar']) { const c = await ALK.cacheGet(k); if (c) LK.setAuto(k, c.links, true); }
+      await ALK.loadPdfCache();
+      if (FS.mode) { const n = await ALK.loadPdfFile(); if (n) await ALK.loadPdfCache(); }
+      await sleep(1500); await ALK.runLaws(); await sleep(500); await ALK.runJur();
+    } catch (e) { console.warn('vínculos automáticos', e); }
+  },
+  stats() { const s = {}; for (const [k, v] of Object.entries(LK.autoSets)) { const g = k.startsWith('pdf:') ? 'pdf' : k; s[g] = (s[g] || 0) + v.length; } return s; }
+};
 
 </script>
 </body></html>

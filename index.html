@@ -833,6 +833,12 @@ input.sw:checked{background:var(--acc)}input.sw:checked::after{left:21px}
 .pomopop .ppgrid{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px}.pomopop .ppgrid label{display:flex;flex-direction:column;font-size:12.5px;gap:2px}.pomopop .ppgrid input{width:100%}
 .pomopop .cfgrow{font-size:13px;padding:4px 0}
 @media (max-width:900px){.pomo{height:38px}.pomo:not(.idle){padding:0 8px;font-size:12.5px}.pomo .pic{font-size:14px}}
+
+/* voltar e avançar */
+.navbtns{display:inline-flex;gap:2px;flex:0 0 auto}
+.navbtns .iconbtn{font-size:22px;line-height:1;font-weight:500;padding-bottom:3px}
+.navbtns .iconbtn:disabled{opacity:.35;cursor:default}
+@media (max-width:700px){.navbtns .iconbtn{width:34px;min-width:34px}}
 </style></head>
 <body><div style="padding:40px;font-family:sans-serif">Carregando a plataforma…</div>
 <script>/**
@@ -1368,7 +1374,7 @@ function shell() {
   </aside>
   <div class="main">
     <header class="top">
-      <button class="iconbtn" id="sideBtn" title="Recolher / expandir o menu">☰</button>
+      <button class="iconbtn" id="sideBtn" title="Recolher / expandir o menu">☰</button><span class="navbtns" id="navBtns"><button class="iconbtn" id="navBack" title="Voltar" aria-label="Voltar">‹</button><button class="iconbtn" id="navFwd" title="Avançar" aria-label="Avançar">›</button></span>
       <div class="search"><span class="si">🔎</span><input id="gsearch" type="search" placeholder="Buscar materiais, leis, anotações, questões…"></div>
       <div class="spacer"></div>
       <button class="pomo idle" id="pomoBtn" title="Pomodoro">🍅</button>
@@ -1399,10 +1405,10 @@ function shell() {
   $('#aiBtn').onmousedown = e => e.preventDefault(); $('#aiBtn').onclick = () => { if ($('#aipane')) $('#aipane').remove(); else aiOpen(); };
   $('#addBtn').onclick = addContentDialog;
   $('#gsearch').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.value.trim()) location.hash = '#/busca/' + encodeURIComponent(e.target.value.trim()); });
-  applySettings(); updateTopChips(); pomoInit();
+  applySettings(); updateTopChips(); pomoInit(); navhInit();
 }
 function navHTML() { return NAV.filter(n => n === '-' || ['hoje', 'perfil'].includes(n[0]) || !(D.settings.navHide || {})[n[0]]).map(n => n === '-' ? '<div class="sep"></div>' : `<a href="#/${n[0]}" data-r="${n[0]}" title="${n[2]}"><span class="ico">${n[1]}</span><span>${n[2]}</span>${n[0] === 'flashcards' ? '<span class="badge" id="fcdue" style="display:none"></span>' : ''}</a>`).join(''); }
-const TOP_BTNS = [['pomoBtn', '🍅 Pomodoro'], ['addBtn', '＋ Adicionar'], ['xpchip', 'XP, sequência e nível'], ['aiBtn', '🤖 Assistente Gemini'], ['webBtn', '🌐 Pesquisa ao lado'], ['splitBtn', '◫ Dividir a tela'], ['ttsBtn', '🔊 Leitor em voz'], ['bellBtn', '🔔 Avisos'], ['darkBtn', '🌙 Modo noturno']];
+const TOP_BTNS = [['navBtns', '‹ › Voltar e avançar'], ['pomoBtn', '🍅 Pomodoro'], ['addBtn', '＋ Adicionar'], ['xpchip', 'XP, sequência e nível'], ['aiBtn', '🤖 Assistente Gemini'], ['webBtn', '🌐 Pesquisa ao lado'], ['splitBtn', '◫ Dividir a tela'], ['ttsBtn', '🔊 Leitor em voz'], ['bellBtn', '🔔 Avisos'], ['darkBtn', '🌙 Modo noturno']];
 function applySettings() {
   for (const [id] of TOP_BTNS) { const b = document.getElementById(id); if (b) b.style.display = (D.settings.topHide || {})[id] ? 'none' : ''; }
   document.body.classList.toggle('dark', !!D.settings.dark);
@@ -11555,6 +11561,55 @@ function pomoInit() {
   clearInterval(POMO.tick); POMO.tick = setInterval(pomoTick, 1000);
   if (!POMO.vis) { POMO.vis = true; document.addEventListener('visibilitychange', () => { if (!document.hidden) pomoTick(); }); }
   pomoDraw();
+}
+
+/* ===================== Voltar e avançar entre as páginas (barra de cima) ===================== */
+// histórico próprio desta tela: o do navegador mistura a tela principal com a dividida
+const NAVH = { list: [], i: -1, jumping: false };
+function navhKey(h) { return String(h || '#/hoje'); }
+function navhLoad() { try { const o = JSON.parse(sessionStorage.getItem('plat:navh') || 'null'); if (o && Array.isArray(o.list)) { NAVH.list = o.list; NAVH.i = Math.min(o.i, o.list.length - 1); } } catch { } }
+function navhSave() { try { sessionStorage.setItem('plat:navh', JSON.stringify({ list: NAVH.list, i: NAVH.i })); } catch { } }
+function navhPush(h) {
+  h = navhKey(h);
+  if (NAVH.jumping) { NAVH.jumping = false; navhDraw(); return; }
+  if (NAVH.list[NAVH.i] === h) return navhDraw();
+  NAVH.list = NAVH.list.slice(0, NAVH.i + 1); NAVH.list.push(h);
+  if (NAVH.list.length > 120) NAVH.list = NAVH.list.slice(-120); NAVH.i = NAVH.list.length - 1; navhSave(); navhDraw();
+}
+function navhGo(d) {
+  const j = NAVH.i + d; if (j < 0 || j >= NAVH.list.length) return;
+  NAVH.i = j; navhSave(); const h = NAVH.list[j];
+  if (h === location.hash) { navhDraw(); return; }
+  NAVH.jumping = true; location.hash = h;
+}
+function navhLabel(h) {
+  const r = decodeURIComponent(String(h).replace(/^#\/?/, '')).split(/[/?]/); const k = r[0];
+  if (k === 'lei') { const l = (typeof LAWS !== 'undefined' && LAWS.flat || []).find(x => x.key === decodeURIComponent(String(h).replace(/^#\/lei\//, '').split('?')[0])); return l ? lawShort(l.name) : 'Lei'; }
+  if (k === 'ler') { const p = decodeURIComponent(String(h).replace(/^#\/ler\//, '').split('?')[0]); return p.split('/').pop(); }
+  const n = (typeof NAV !== 'undefined' ? NAV : []).find(x => x[0] === k); return n ? n[2] : k || 'Hoje';
+}
+function navhDraw() {
+  const b = $('#navBack'), f = $('#navFwd'); if (!b || !f) return;
+  b.disabled = NAVH.i <= 0; f.disabled = NAVH.i >= NAVH.list.length - 1;
+  b.title = NAVH.i > 0 ? 'Voltar para: ' + navhLabel(NAVH.list[NAVH.i - 1]) + ' (Alt+←)' : 'Voltar';
+  f.title = NAVH.i < NAVH.list.length - 1 ? 'Avançar para: ' + navhLabel(NAVH.list[NAVH.i + 1]) + ' (Alt+→)' : 'Avançar';
+}
+function navhInit() {
+  if (NAVH.ok) return navhDraw(); NAVH.ok = true;
+  navhLoad(); navhPush(location.hash || '#/hoje');
+  window.addEventListener('hashchange', () => navhPush(location.hash));
+  $('#navBack').onclick = () => navhGo(-1); $('#navFwd').onclick = () => navhGo(1);
+  // toque longo (ou botão direito) mostra a lista das páginas anteriores
+  const menu = (d, e) => { e.preventDefault(); closePopups(); const items = d < 0 ? NAVH.list.slice(Math.max(0, NAVH.i - 12), NAVH.i).map((h, k, a) => [h, NAVH.i - a.length + k]).reverse() : NAVH.list.slice(NAVH.i + 1, NAVH.i + 13).map((h, k) => [h, NAVH.i + 1 + k]); if (!items.length) return;
+    const btn = d < 0 ? $('#navBack') : $('#navFwd'); const r = btn.getBoundingClientRect();
+    const p = el(`<div class="popup pmmenu">${items.map(([h, j]) => `<button data-j="${j}">${esc(navhLabel(h))}${/^#\/[^/?]+[/?]./.test(h) && !/^#\/(lei|ler)\//.test(h) ? `<span class="small muted" style="margin-left:8px">${esc(decodeURIComponent(h).replace(/^#\/[^/?]+[/?]/, '').slice(0, 40))}</span>` : ''}</button>`).join('')}</div>`); document.body.appendChild(p);
+    p.style.left = clamp(r.left, 8, innerWidth - p.offsetWidth - 8) + 'px'; p.style.top = (r.bottom + 4) + 'px';
+    const close = () => { p.remove(); document.removeEventListener('pointerdown', out, true); }; const out = ev => { if (!p.contains(ev.target)) close(); };
+    setTimeout(() => document.addEventListener('pointerdown', out, true), 0);
+    p.onclick = ev => { const x = ev.target.closest('[data-j]'); if (!x) return; close(); navhGo(+x.dataset.j - NAVH.i); }; };
+  for (const [id, d] of [['#navBack', -1], ['#navFwd', 1]]) { const b = $(id); b.oncontextmenu = e => menu(d, e); let t = null; b.addEventListener('touchstart', e => { t = setTimeout(() => { t = 'done'; menu(d, e); }, 550); }, { passive: true }); b.addEventListener('touchend', e => { if (t === 'done') { e.preventDefault(); } else clearTimeout(t); t = null; }); }
+  document.addEventListener('keydown', e => { if (!e.altKey || e.ctrlKey || e.metaKey) return; if (e.key === 'ArrowLeft') { e.preventDefault(); navhGo(-1); } if (e.key === 'ArrowRight') { e.preventDefault(); navhGo(1); } });
+  navhDraw();
 }
 
 </script>

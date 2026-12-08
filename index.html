@@ -810,6 +810,10 @@ input.sw:checked{background:var(--acc)}input.sw:checked::after{left:21px}
 .rxwrap .rxhost{height:100%}
 .aiplan{margin-bottom:14px;border:1px solid color-mix(in srgb,var(--acc) 35%,var(--line))}
 .aipv{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 0}
+.dupl{max-height:min(62vh,62dvh);overflow:auto}
+.dupg{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 0}
+.dupr{display:flex;gap:10px;align-items:flex-start;padding:8px 4px;border-top:1px solid var(--line);cursor:pointer}.dupr input{margin-top:4px}
+#gtasks select{min-width:0}
 </style></head>
 <body><div style="padding:40px;font-family:sans-serif">Carregando a plataforma…</div>
 <script>/**
@@ -1265,6 +1269,18 @@ function toastSticky(msg) { const t = el(`<div class="toast">${esc(msg)}</div>`)
 
 /* ===================== Backup na pasta ===================== */
 const scheduleBackup = debounce(() => doBackup().catch(e => console.warn('backup', e)), 8000);
+async function lawTextsAll() {
+  const t = await ensureTexts(); const out = {}; const seen = new Set();
+  for (const k of Object.keys(t)) { const o = t[k]; if (seen.has(o)) continue; seen.add(o); out[k] = o; }
+  for (const [k, v] of await DB.entries('cache', 'lawtext:')) { const kk = String(k).slice(8); if (!out[kk] && !(v && v.alias && out[v.alias])) out[kk] = v; }
+  return out;
+}
+async function gzBlob(str) { if (typeof CompressionStream === 'undefined') return null; return await new Response(new Blob([str]).stream().pipeThrough(new CompressionStream('gzip'))).blob(); }
+async function readBackupFile(f) {
+  const head = new Uint8Array(await f.slice(0, 2).arrayBuffer());
+  if (head[0] === 0x1f && head[1] === 0x8b) { if (typeof DecompressionStream === 'undefined') throw new Error('este navegador não abre arquivos .gz; atualize o iPadOS/Safari'); return JSON.parse(await new Response(f.stream().pipeThrough(new DecompressionStream('gzip'))).text()); }
+  return JSON.parse(await f.text());
+}
 async function exportAll(includeDocs = true) {
   const out = { app: 'plataforma-estudos-pessoal', version: 1, savedAt: Date.now(), sections: {}, ann: {}, docs: {} };
   for (const s of SECTIONS) out.sections[s] = secOut(s);
@@ -1282,6 +1298,7 @@ async function importAll(obj) {
   for (const k in obj.ann || {}) { await DB.put('kv', 'ann:' + k, obj.ann[k]); annCache.set(k, obj.ann[k]); }
   for (const k in obj.docs || {}) await DB.put('docs', k, obj.docs[k]);
   if (obj.leisIndice) await DB.put('cache', 'leis_indice', obj.leisIndice);
+  if (obj.lawtexts) { let n = 0; for (const k in obj.lawtexts) { const v = obj.lawtexts[k]; await DB.put('cache', 'lawtext:' + k, v); if (v && v.alias && v.alias !== k) await DB.put('cache', 'lawtext:' + v.alias, v); n++; } before.laws = n; LAWS.texts = null; LAWS.textsLoading = null; }
   if (typeof LK !== 'undefined') LK.ix = null;
   D.settings.lastBackupSeen = obj.savedAt; await DB.put('kv', 'sec:settings', D.settings);
 }
@@ -2628,7 +2645,16 @@ function speakForm(s) {
   return t.replace(/\s+/g, ' ').trim();
 }
 // texto que vai para a voz: sem o que está entre parênteses, se o usuário pediu (vale entre frases)
-function ttsText(it) {
+// expressões que o usuário não quer ouvir (uma por linha; * = qualquer trecho; sem diferenciar maiúsculas)
+let TTS_SKIP = { src: null, res: [] };
+function ttsSkipRes() {
+  const src = String(D.settings.tts.skip || ''); if (TTS_SKIP.src === src) return TTS_SKIP.res;
+  const res = src.split('\n').map(l => l.trim()).filter(l => l && !l.startsWith('#')).map(l => { try { const ps = l.split('*').map(p => p.replace(/[.*+?^${}()|[\]\\\/]/g, '\\$&').replace(/\s+/g, '\\s+')); let body = ps.join('[\\s\\S]*?'); if (ps.length > 1 && ps[ps.length - 1] === '') body = ps.slice(0, -1).join('[\\s\\S]*?') + '[^.;:)\\n]*'; if (ps.length > 1 && ps[0] === '') body = '[^.;:(\\n]*' + body.replace(/^\[\\s\\S\]\*\?/, ''); const pre = /^[\p{L}\d]/u.test(l) ? '(?<![\\p{L}\\d])' : '', post = /[\p{L}\d]$/u.test(l) ? '(?![\\p{L}\\d])' : ''; return new RegExp(pre + body + post, 'giu'); } catch { return null; } }).filter(Boolean);
+  TTS_SKIP = { src, res }; return res;
+}
+function ttsSkipApply(s) { const res = ttsSkipRes(); if (!res.length || !s) return s; let o = s; for (const re of res) o = o.replace(re, ' '); return o === s ? s : o.replace(/\(\s*\)/g, ' ').replace(/\s+([,.;:!?])/g, '$1').replace(/\s{2,}/g, ' ').trim(); }
+function ttsText(it) { return ttsSkipApply(ttsText0(it)); }
+function ttsText0(it) {
   if (!D.settings.tts.skipParen) return it.s;
   if (it.say === undefined) {
     let d = TTS.pd || 0, inside = TTS.pdLen || 0;
@@ -2782,14 +2808,17 @@ const TTS = {
 };
 async function ttsSettings() {
   await modal(`<h3>🔊 Leitor em voz — ajustes</h3><p class="small muted">Lê PDFs (página a página, seguindo a rolagem), arquivos Word, leis, anotações, páginas HTML, questões e flashcards. Abreviaturas jurídicas não quebram a frase; números de processo são lidos dígito a dígito; letras separadas por espaço nos PDFs são juntadas. A posição é lembrada por documento.</p>
-  <div class="card" style="margin:10px 0"><b>Voz</b><div class="row" style="margin-top:8px"><span class="pill" id="teng"><button data-e="faber" class="${ttsEngine() === 'faber' ? 'on' : ''}">🎙️ Faber (natural, offline)</button><button data-e="sistema" class="${ttsEngine() === 'sistema' ? 'on' : ''}">Voz do sistema</button></span><button class="btn sm" id="tfab">Configurar a voz Faber</button></div><label class="row small" style="margin-top:8px;gap:6px"><input type="checkbox" id="tparen" style="width:auto"> Não ler o que está entre parênteses (por exemplo, a identificação do julgado ou "Vide ADIN 4296")</label><div class="row small" style="margin-top:8px;gap:6px">Saída do som da Faber: <select id="tout" style="width:auto"><option value="">automática</option><option value="el">elemento de áudio (iPad/iPhone; toca mesmo no modo silencioso)</option><option value="ctx">Web Audio (computador)</option></select></div><p class="small muted" id="tengmsg">${FABER.state === 'ready' ? 'Faber pronta.' : FABER.state === 'loading' ? 'Faber carregando…' : ''}</p></div>
+  <div class="card" style="margin:10px 0"><b>Voz</b><div class="row" style="margin-top:8px"><span class="pill" id="teng"><button data-e="faber" class="${ttsEngine() === 'faber' ? 'on' : ''}">🎙️ Faber (natural, offline)</button><button data-e="sistema" class="${ttsEngine() === 'sistema' ? 'on' : ''}">Voz do sistema</button></span><button class="btn sm" id="tfab">Configurar a voz Faber</button></div><label class="row small" style="margin-top:8px;gap:6px"><input type="checkbox" id="tparen" style="width:auto"> Não ler o que está entre parênteses (por exemplo, a identificação do julgado ou "Vide ADIN 4296")</label><label class="f" style="margin-top:10px">Expressões e frases que não devem ser lidas (uma por linha)</label><textarea id="tskip" style="min-height:90px;font-family:monospace;width:100%" placeholder="(Redação dada pela Lei *)
+(Incluído pela Lei *)
+Vide ADIN *
+Vigência">${esc(D.settings.tts.skip || '')}</textarea><p class="small muted" style="margin:4px 0 0">Não diferencia maiúsculas. Use * para “qualquer trecho”: “(Redação dada pela Lei *)” pula a nota inteira, qualquer que seja a lei. Linhas que começam com # são ignoradas.</p><div class="row small" style="margin-top:8px;gap:6px">Saída do som da Faber: <select id="tout" style="width:auto"><option value="">automática</option><option value="el">elemento de áudio (iPad/iPhone; toca mesmo no modo silencioso)</option><option value="ctx">Web Audio (computador)</option></select></div><p class="small muted" id="tengmsg">${FABER.state === 'ready' ? 'Faber pronta.' : FABER.state === 'loading' ? 'Faber carregando…' : ''}</p></div>
   <label class="f">Dicionário de pronúncia (uma regra por linha: <i>termo = como ler</i>)</label><textarea id="tdict" style="min-height:260px;font-family:monospace">${esc(D.settings.tts.dict || DEFAULT_DICT)}</textarea>
   <div class="row"><button class="btn" id="tdef">Restaurar padrão</button><button class="btn" id="ttest">Testar</button></div>
   <div class="acts"><button class="btn" data-close="null">Fechar</button><button class="btn pri" id="tsave">Salvar</button></div>`, {
     onOpen(m, close) { $('#tfab', m).onclick = () => { close('x'); faberSetupDialog(); }; $('#teng', m).onclick = async e => { const b = e.target.closest('[data-e]'); if (!b) return; if (b.dataset.e === 'faber' && !(await FABER.hasAssets())) { close('x'); return faberSetupDialog(); } D.settings.tts.engine = b.dataset.e; save('settings'); $$('#teng button', m).forEach(x => x.classList.toggle('on', x === b)); if (b.dataset.e === 'faber') { $('#tengmsg', m).textContent = 'Preparando a Faber…'; FABER.load().then(() => $('#tengmsg', m).textContent = 'Faber pronta.').catch(er => $('#tengmsg', m).textContent = er.message); } };
       const tp = $('#tparen', m); tp.checked = !!D.settings.tts.skipParen; tp.onchange = () => TTS.setParen(tp.checked);
       const to = $('#tout', m); to.value = D.settings.tts.out || ''; to.onchange = () => { TTS.stop(true); D.settings.tts.out = to.value; save('settings'); };
-      $('#tdef', m).onclick = () => $('#tdict', m).value = DEFAULT_DICT; $('#ttest', m).onclick = () => { D.settings.tts.dict = $('#tdict', m).value; TTS.speakPlain('Nos termos do art. 5º, inc. LXIX, da CF/88, e da Súm. 266 do STF, julgado no REsp 1.234.567, processo 5029223-53.2024.8.24.0930, conforme a Lei n. 12.016/2009.', 'Teste'); }; $('#tsave', m).onclick = () => { D.settings.tts.dict = $('#tdict', m).value; save('settings'); close('ok'); toast('Ajustes salvos'); }; }
+      $('#tdef', m).onclick = () => $('#tdict', m).value = DEFAULT_DICT; $('#ttest', m).onclick = () => { D.settings.tts.dict = $('#tdict', m).value; D.settings.tts.skip = $('#tskip', m).value; TTS.speakPlain('Nos termos do art. 5º, inc. LXIX, da CF/88, e da Súm. 266 do STF, julgado no REsp 1.234.567, processo 5029223-53.2024.8.24.0930, conforme a Lei n. 12.016/2009.', 'Teste'); }; $('#tsave', m).onclick = () => { D.settings.tts.dict = $('#tdict', m).value; D.settings.tts.skip = $('#tskip', m).value; for (const x of TTS.q || []) delete x.say; TTS.cache && TTS.cache.clear && TTS.cache.clear(); save('settings'); close('ok'); toast('Ajustes salvos'); }; }
   });
 }
 
@@ -3665,8 +3694,18 @@ const GEM = { cfg: null, msgs: [], ctxKey: '', busy: false, ctrl: null };
 const GAPI = 'https://generativelanguage.googleapis.com/v1beta';
 async function gemCfg() { if (!GEM.cfg) GEM.cfg = (await DB.get('kv', 'gemini')) || { key: '', models: [], modelsAt: 0, model: 'auto:pro', temp: 0.4 }; return GEM.cfg; }
 async function gemSave() { await DB.put('kv', 'gemini', GEM.cfg); }
+const GEM_TASKS = [
+  ['chat', 'Conversa no assistente 🤖 (perguntas, explicações, resumos)', 'gemini-3.8-flash'],
+  ['mapas', 'Mapas mentais (gerar e ajustar)', 'gemini-4-neon'],
+  ['crono', 'Criar cronograma por descrição', 'gemini-4-neon'],
+  ['editais', 'Ler editais e mapas de outras bancas (PDF e imagens)', 'gemini-4-neon'],
+  ['estudo', 'Gerar flashcards e questões', 'gemini-3.8-flash'],
+  ['web', 'Pesquisa na web (tela dividida)', 'gemini-3.8-flash']
+];
+function gemTaskModel(c, task) { const m = task && c.task && c.task[task]; return m || c.model; }
 function parseModel(name) {
-  const n = name.replace(/^models\//, ''); const m = n.match(/^gemini-(\d+(?:\.\d+)?)-(pro|flash-lite|flash)/);
+  const n = name.replace(/^models\//, ''); const g4 = n.match(/^gemini-(\d+(?:\.\d+)?)-(argon|carbon|neon|hydrogen)\b/); if (g4) return { id: n, ver: parseFloat(g4[1]), tier: 'g4', latest: false, preview: /preview|exp/.test(n), dated: false };
+  const m = n.match(/^gemini-(\d+(?:\.\d+)?)-(pro|flash-lite|flash)/);
   return { id: n, ver: m ? parseFloat(m[1]) : 0, tier: m ? m[2] : (/-pro-latest$/.test(n) ? 'pro' : /flash-lite-latest$/.test(n) ? 'flash-lite' : /-flash-latest$/.test(n) ? 'flash' : ''), latest: /-latest$/.test(n), preview: /preview|exp/.test(n), dated: /-\d{2}-\d{2}/.test(n) };
 }
 async function gemRefreshModels(silent) {
@@ -3693,12 +3732,14 @@ Responda sempre em português do Brasil, em prosa clara e didática, com exemplo
 Honestidade acadêmica estrita: nunca invente julgados, números de processos, súmulas, temas ou autores. Se não tiver certeza de uma referência, diga expressamente que precisa ser conferida na fonte oficial.
 Quando houver um TEXTO DE REFERÊNCIA, baseie-se nele e indique os dispositivos (artigos, parágrafos, incisos) ou páginas de onde tirou cada ponto.
 Ao tratar de pegadinhas de prova, explique a distinção entre os institutos.`;
-async function gemCall({ contents, json = false, onDelta, signal, sys = GEM_SYS, temp, tools, maxTok }) {
+async function gemCall({ contents, json = false, onDelta, signal, sys = GEM_SYS, temp, tools, maxTok, task }) {
   const c = await gemCfg(); if (!c.key) throw new Error('Configure a chave da API do Gemini (botão ⚙ no assistente).');
   if (!c.models.length || Date.now() - c.modelsAt > 864e5) await gemRefreshModels(true);
-  const model = gemResolveModel(c);
+  let model = gemResolveModel({ ...c, model: gemTaskModel(c, task) });
+  if (task && c.models.length && !c.models.some(x => x.id === model) && !String(gemTaskModel(c, task)).startsWith('auto:')) model = gemResolveModel(c); // o modelo escolhido saiu da lista: usa o padrão
   const body = { contents, systemInstruction: { parts: [{ text: sys }] }, generationConfig: { temperature: temp ?? c.temp ?? .4, ...(json ? { responseMimeType: 'application/json' } : {}) } };
   if (maxTok) { const lim = (c.models.find(x => x.id === model) || {}).outTok; body.generationConfig.maxOutputTokens = lim ? Math.min(maxTok, lim) : Math.min(maxTok, 8192); }
+  if (/^gemini-4-/.test(model)) delete body.generationConfig.temperature; // a família Gemini 4 ignora a temperatura (o controle é o nível de raciocínio)
   if (tools) body.tools = tools;
   if (!onDelta) {
     const r = await fetch(`${GAPI}/models/${model}:generateContent?key=${encodeURIComponent(c.key)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal });
@@ -3781,6 +3822,10 @@ async function aiOpen(preset) {
   if (preset?.ask) { $('#aiin').value = preset.ask; if (preset.send) aiSend(); }
   setTimeout(() => $('#aiin')?.focus(), 50);
 }
+function gemModelOpts(c, withDef) {
+  const auto = [['auto:pro', 'Automático — Pro mais recente'], ['auto:flash', 'Automático — Flash mais recente'], ['auto:flash-lite', 'Automático — Flash-Lite mais recente']];
+  return (withDef ? '<option value="">Padrão (o do assistente)</option>' : '') + auto.map(([v, l]) => `<option value="${v}">${l}${c.models.length ? ' (' + esc(gemResolveModel({ ...c, model: v })) + ')' : ''}</option>`).join('') + c.models.map(m => `<option value="${esc(m.id)}">${esc(m.label)} · ${esc(m.id)}</option>`).join('');
+}
 async function fillModels() {
   const c = await gemCfg(); const s = $('#aimodel'); if (!s) return;
   const auto = [['auto:pro', 'Automático — Pro mais recente'], ['auto:flash', 'Automático — Flash mais recente'], ['auto:flash-lite', 'Automático — Flash-Lite mais recente']];
@@ -3802,7 +3847,7 @@ async function aiSend(textOverride, showOverride) {
   GEM.msgs.push({ role: 'user', text: userText, show: showOverride || q, ctxLabel: ctx.label }); const ans = { role: 'model', text: '' }; GEM.msgs.push(ans); drawMsgs();
   GEM.busy = true; GEM.ctrl = new AbortController(); $('#aistop').style.display = ''; $('#aistat').textContent = 'Pensando…';
   try {
-    const r = await gemCall({ contents: GEM.msgs.slice(0, -1).map(m => ({ role: m.role, parts: [{ text: m.text }] })), signal: GEM.ctrl.signal, onDelta: t => { ans.text = t; const last = $$('#aimsgs .aimsg').pop(); if (last) { last.firstElementChild?.remove; last.innerHTML = md(t); $('#aimsgs').scrollTop = 1e9; } } });
+    const r = await gemCall({ contents: GEM.msgs.slice(0, -1).map(m => ({ role: m.role, parts: [{ text: m.text }] })), signal: GEM.ctrl.signal, onDelta: t => { ans.text = t; const last = $$('#aimsgs .aimsg').pop(); if (last) { last.firstElementChild?.remove; last.innerHTML = md(t); $('#aimsgs').scrollTop = 1e9; } } , task: 'chat' });
     ans.text = r.text; ans.model = r.model; $('#aistat').textContent = '';
   } catch (e) { ans.text = (ans.text ? ans.text + '\n\n' : '') + '⚠️ ' + (e.name === 'AbortError' ? 'Interrompido.' : e.message); $('#aistat').textContent = ''; }
   GEM.busy = false; $('#aistop').style.display = 'none'; drawMsgs();
@@ -3824,7 +3869,7 @@ async function aiGenFlashcards() {
     const prompt = `Com base EXCLUSIVAMENTE no texto de referência, crie ${g.n} flashcards ${g.t === 'basic' ? 'de frente e verso' : g.t === 'vf' ? 'de verdadeiro ou falso' : 'mistos (frente/verso e verdadeiro/falso)'} para prova de magistratura${g.f ? ', com foco em: ' + g.f : ''}. Nas afirmações falsas, altere um detalhe relevante (prazo, competência, exceção, palavra-chave), como fazem as bancas.
 Responda SOMENTE com um array JSON: [{"tipo":"basic"|"vf","frente":"...","verso":"... (para basic)","verdadeiro":true|false (para vf),"explicacao":"fundamento, com o dispositivo"}]
 TEXTO DE REFERÊNCIA (${ctx.label}):\n"""\n${ctx.text}\n"""`;
-    const res = await gemCall({ contents: [{ role: 'user', parts: [{ text: prompt }] }], json: true, temp: .5 }); const arr = parseJsonLoose(res.text);
+    const res = await gemCall({ contents: [{ role: 'user', parts: [{ text: prompt }] }], json: true, temp: .5, task: 'estudo' }); const arr = parseJsonLoose(res.text);
     $('#aistat').textContent = '';
     await modal(`<h3>Revise os ${arr.length} flashcards</h3><div style="max-height:60vh;overflow:auto">${arr.map((c, i) => `<label class="row" style="align-items:flex-start;border-bottom:1px solid var(--line);padding:6px 0"><input type="checkbox" checked data-i="${i}"><span class="small"><span class="tag ${c.tipo === 'vf' ? 'blue' : ''}">${c.tipo === 'vf' ? (c.verdadeiro ? 'V' : 'F') : 'F/V'}</span> ${esc(c.frente)}${c.verso ? '<br><span class="muted">↳ ' + esc(c.verso) + '</span>' : ''}${c.explicacao ? '<br><span class="muted">💡 ' + esc(c.explicacao) + '</span>' : ''}</span></label>`).join('')}</div><div class="acts"><button class="btn" data-close="null">Descartar</button><button class="btn pri" id="gsave">Salvar selecionados</button></div>`, { wide: true, onOpen(m, close) { $('#gsave', m).onclick = () => { let n = 0; for (const cb of $$('input[data-i]:checked', m)) { const c = arr[+cb.dataset.i]; const id = uid(); D.cards[id] = { id, deck: g.d, type: c.tipo === 'vf' ? 'vf' : 'basic', front: c.frente || '', back: c.verso || '', answer: !!c.verdadeiro, expl: c.explicacao || '', src: ctx.label + ' (IA)', created: Date.now() }; n++; } save('cards'); updateTopChips(); toast(n + ' flashcards salvos em ' + g.d); close('ok'); }; } });
   } catch (e) { $('#aistat').textContent = ''; toast('Erro: ' + e.message, 6000); }
@@ -3839,7 +3884,7 @@ async function aiGenQuestions() {
     const prompt = `Com base EXCLUSIVAMENTE no texto de referência, elabore ${g.n} questões ${g.f === 'ce' ? 'de certo ou errado' : 'de múltipla escolha com 5 alternativas (A a E) e uma única correta'}, no estilo da banca ${g.b}, nível ${g.l}, para concurso da magistratura. Distribua o gabarito de forma equilibrada. Cobre literalidade da lei, exceções, prazos e distinções; não invente jurisprudência.
 Responda SOMENTE com um array JSON: [{"enunciado":"...","alternativas":["...","...","...","...","..."] (vazio se certo/errado),"correta":"A".."E" ou "C"/"E","comentario":"por que a correta está certa e as outras erradas, com o dispositivo","tema":"..."}]
 TEXTO DE REFERÊNCIA (${ctx.label}):\n"""\n${ctx.text}\n"""`;
-    const res = await gemCall({ contents: [{ role: 'user', parts: [{ text: prompt }] }], json: true, temp: .6 }); const arr = parseJsonLoose(res.text);
+    const res = await gemCall({ contents: [{ role: 'user', parts: [{ text: prompt }] }], json: true, temp: .6, task: 'estudo' }); const arr = parseJsonLoose(res.text);
     const set = 'ia:' + uid(); D.sims.aisets = D.sims.aisets || {}; D.sims.aisets[set] = { id: set, name: g.name, created: Date.now(), src: ctx.label, model: res.model };
     let n = 0; for (const q of arr) { if (!q.enunciado) continue; const id = uid(); const tipo = g.f === 'ce' || !(q.alternativas || []).length ? 'ce' : 'me'; D.questions[id] = { id, tipo, disc: g.d, tema: q.tema || '', banca: g.b + ' (IA)', ano: String(new Date().getFullYear()), enun: q.enunciado, alts: tipo === 'ce' ? [] : q.alternativas.slice(0, 5), correta: String(q.correta || '').trim().toUpperCase().slice(0, 1), coment: q.comentario || '', created: Date.now(), set }; n++; }
     save('questions'); save('sims'); $('#aistat').textContent = '';
@@ -3852,9 +3897,17 @@ async function gemSettings() {
   await modal(`<h3>⚙ Gemini — chave da API</h3><p class="small">Crie a chave em <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>. Ela fica guardada só neste navegador e não vai para o backup da pasta nem para o GitHub.</p>
   <label class="f">Chave da API</label><input type="password" id="gkey" style="width:100%" value="${esc(c.key)}" placeholder="AIza…">
   <label class="f">Criatividade (temperatura)</label><input type="range" id="gtemp" min="0" max="1" step="0.1" value="${c.temp ?? .4}">
+  <h4 class="cfgh">Modelo para cada tarefa</h4><p class="small muted">“Padrão” usa o modelo escolhido no alto do assistente 🤖.</p>
+  <div id="gtasks">${GEM_TASKS.map(([k, l]) => `<label class="cfgrow"><span>${l}</span><select data-gt="${k}" style="max-width:260px">${gemModelOpts(c, true)}</select></label>`).join('')}</div>
+  <div class="row" style="margin:6px 0 10px"><button class="btn sm" id="gsug" title="Neon onde a qualidade pesa e o uso é pouco; 3.8 Flash no uso diário">✨ Usar a sugestão de custo-benefício</button><button class="btn sm ghost" id="gclr">Tudo no padrão</button></div>
   <p class="small muted">Modelos: a lista vem da própria API para a sua chave e é atualizada sozinha a cada 24 horas (ou pelo botão 🔄). As opções "Automático" sempre usam o modelo mais novo da família escolhida. ${c.modelsAt ? 'Última atualização: ' + fmtDT(c.modelsAt) + ' · ' + c.models.length + ' modelos.' : ''}</p>
   <div class="acts"><button class="btn" data-close="null">Fechar</button><button class="btn pri" id="gsv">Salvar e testar</button></div>`, {
-    onOpen(m, close) { $('#gsv', m).onclick = async () => { c.key = $('#gkey', m).value.trim(); c.temp = +$('#gtemp', m).value; await gemSave(); const ok = await gemRefreshModels(); if (ok) { close('ok'); fillModels(); } }; }
+    onOpen(m, close) {
+      c.task = c.task || {}; const sel = () => $$('[data-gt]', m); sel().forEach(s => s.value = c.task[s.dataset.gt] || '');
+      m.addEventListener('change', e => { const s = e.target.closest('[data-gt]'); if (s) { if (s.value) c.task[s.dataset.gt] = s.value; else delete c.task[s.dataset.gt]; gemSave(); } });
+      $('#gsug', m).onclick = () => { let miss = []; for (const [k, , sug] of GEM_TASKS) { const ok = !c.models.length || c.models.some(x => x.id === sug); const v = ok ? sug : (sug.includes('flash') ? 'auto:flash' : 'auto:pro'); if (!ok) miss.push(sug); c.task[k] = v; } sel().forEach(s => s.value = c.task[s.dataset.gt] || ''); gemSave(); toast(miss.length ? 'Aplicado; não disponíveis para a sua chave (troquei pelo automático): ' + [...new Set(miss)].join(', ') : 'Sugestão aplicada', 6000); };
+      $('#gclr', m).onclick = () => { c.task = {}; sel().forEach(s => s.value = ''); gemSave(); };
+      $('#gsv', m).onclick = async () => { c.key = $('#gkey', m).value.trim(); c.temp = +$('#gtemp', m).value; await gemSave(); const ok = await gemRefreshModels(); if (ok) { close('ok'); fillModels(); } }; }
   });
 }
 
@@ -4249,7 +4302,7 @@ async function webGemini(q) {
   out.innerHTML = '<p class="muted">🤖 Pesquisando no Google e lendo as fontes…</p>';
   try {
     const prompt = `Pesquise na internet e responda em português do Brasil, de forma objetiva e organizada, com foco no direito brasileiro: ${q}${site && site !== 'Web' ? `\nDê preferência a fontes de: ${site}.` : ''}\nCite número de lei, súmula, tema ou julgado apenas quando estiver nas fontes encontradas; se não encontrar confirmação, diga isso.`;
-    const r = await gemCall({ contents: [{ role: 'user', parts: [{ text: prompt }] }], tools: [{ google_search: {} }] });
+    const r = await gemCall({ contents: [{ role: 'user', parts: [{ text: prompt }] }], tools: [{ google_search: {} }], task: 'web' });
     const ch = (r.grounding?.groundingChunks || []).map(c => c.web).filter(Boolean); const seen = new Set();
     const src = ch.filter(w => !seen.has(w.uri) && seen.add(w.uri));
     out.innerHTML = `<div class="card" style="margin-top:10px">${md(r.text || 'Sem resposta.')}${src.length ? `<div class="small" style="margin-top:10px"><b>Fontes</b><ol style="margin:6px 0 0 18px;padding:0">${src.map(w => `<li><a href="${esc(w.uri)}" data-web="${esc(w.uri)}" target="_blank" rel="noopener">${esc(w.title || w.uri)}</a></li>`).join('')}</ol></div>` : '<p class="small muted">O Gemini não indicou fontes para esta resposta: confira antes de usar.</p>'}<p class="small muted" style="margin-top:8px">${esc(r.model || '')} · confira sempre na fonte original.</p></div>`;
@@ -5851,6 +5904,7 @@ async function markDeleted(ids) { ids.forEach(i => DELETED.add(i)); await DB.set
       HOST = document.createElement('div'); HOST.className = 'jxhost';
       SR = HOST.attachShadow({ mode: 'open' });
       SR.innerHTML = `<style>${JX_CSS}</style>${JX_HTML}`;
+      const act = SR.querySelector('.actions'); if (act) { act.insertAdjacentHTML('afterbegin', '<button class="btn" id="btnDup" title="Procurar julgados repetidos e mesclar">🧹 <span class="lbl-txt">Repetidos</span></button>'); SR.getElementById('btnDup').onclick = () => dedupDialog(); }
       new MutationObserver(syncDark).observe(document.body, { attributes: true, attributeFilter: ['class'] });
     }
   }
@@ -5859,11 +5913,76 @@ async function markDeleted(ids) { ids.forEach(i => DELETED.add(i)); await DB.set
     ensureHost(); if (!INITP) INITP = init().catch(e => console.error(e)); await INITP;
     const r = BYID.get(id); if (!r || !!r.lido === !!val) return; await toggleLido(id, !!val);
   }
+  /* ---- julgados repetidos: encontrar, comparar, mesclar ---- */
+  function dupNorm(s) { return N(s || '').replace(/<[^>]+>/g, ' ').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim(); }
+  function dupShingles(t) { const w = t.split(' ').filter(x => x.length > 2); const s = new Set(); for (let i = 0; i + 2 < w.length; i++) s.add(w[i] + ' ' + w[i + 1] + ' ' + w[i + 2]); if (!s.size && w.length) s.add(w.join(' ')); return s; }
+  function dupSim(a, b) { if (!a.size || !b.size) return 0; let i = 0; const [x, y] = a.size < b.size ? [a, b] : [b, a]; for (const k of x) if (y.has(k)) i++; return i / (a.size + b.size - i); }
+  function dupProcs(r) { return (r.processos || []).map(p => String(p).replace(/\D/g, '').replace(/^0+/, '')).filter(x => x.length >= 3); }
+  async function findDups() {
+    const ign = new Set((await DB.get('dupIgnore')) || []);
+    const txt = new Map(), sh = new Map(); const T = r => { if (!txt.has(r.id)) txt.set(r.id, dupNorm((r.ementa || '') + ' ' + (r.titulo || ''))); return txt.get(r.id); };
+    const S = r => { if (!sh.has(r.id)) sh.set(r.id, dupShingles(T(r))); return sh.get(r.id); };
+    const blocks = new Map(); const add = (k, r) => { if (!blocks.has(k)) blocks.set(k, []); blocks.get(k).push(r); };
+    for (const r of RECS) { for (const p of dupProcs(r)) add('p:' + p, r); const t = T(r); if (t.length >= 40) add('e:' + t.slice(0, 70), r); if (t.length >= 120) add('m:' + t.slice(Math.floor(t.length / 2), Math.floor(t.length / 2) + 60), r); }
+    const par = new Map(); const f = x => { while (par.get(x) !== x) { par.set(x, par.get(par.get(x))); x = par.get(x); } return x; };
+    const uni = (a, b) => { if (!par.has(a)) par.set(a, a); if (!par.has(b)) par.set(b, b); const A = f(a), B = f(b); if (A !== B) par.set(A, B); };
+    const sims = new Map(); const seen = new Set();
+    for (const [k, rs] of blocks) {
+      if (rs.length < 2 || rs.length > 80) continue; const byP = k.startsWith('p:');
+      for (let i = 0; i < rs.length; i++) for (let j = i + 1; j < rs.length; j++) {
+        const a = rs[i], b = rs[j]; if (a.id === b.id) continue; const pk = a.id < b.id ? a.id + '|' + b.id : b.id + '|' + a.id; if (seen.has(pk)) continue; seen.add(pk);
+        const s = dupSim(S(a), S(b)); const sameTrib = !(a.tribunais || []).length || !(b.tribunais || []).length || (a.tribunais || []).some(t => (b.tribunais || []).includes(t));
+        if (s >= .85 || (byP && sameTrib && (s >= .5 || T(a).length < 40 || T(b).length < 40))) { uni(a.id, b.id); sims.set(pk, s); }
+      }
+    }
+    const groups = new Map(); for (const id of par.keys()) { const g = f(id); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(id); }
+    const out = [];
+    for (const ids of groups.values()) { if (ids.length < 2) continue; const key = ids.slice().sort().join('|'); if (ign.has(key)) continue;
+      let mn = 1; for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) { const pk = ids[i] < ids[j] ? ids[i] + '|' + ids[j] : ids[j] + '|' + ids[i]; const s = sims.has(pk) ? sims.get(pk) : dupSim(S(BYID.get(ids[i])), S(BYID.get(ids[j]))); mn = Math.min(mn, s); }
+      out.push({ key, ids, sim: mn }); }
+    return out.sort((a, b) => b.sim - a.sim);
+  }
+  function dupScore(r) { return (r.lido ? 3 : 0) + (r.estrela ? 2 : 0) + (r.anotacoes || []).length * 3 + (r.editadoEm ? 2 : 0) + ((r.explicacao || []).join(' ').length > 50 ? 2 : 0) + Math.min(3, ((r.ementa || '') + (r.titulo || '')).length / 400); }
+  async function mergeDup(keepId, dropIds) {
+    const r = BYID.get(keepId); if (!r) return;
+    for (const id of dropIds) { const d = BYID.get(id); if (!d || id === keepId) continue;
+      r.lido = r.lido || d.lido; if (!r.lidoEm && d.lidoEm) r.lidoEm = d.lidoEm; r.estrela = r.estrela || d.estrela;
+      const ns = r.anotacoes || []; for (const a of d.anotacoes || []) if (!ns.some(x => x.texto === a.texto)) ns.push(a); if (ns.length) r.anotacoes = ns;
+      for (const k of Object.keys(d)) { if (['id', 'anotacoes', 'lido', 'lidoEm', 'estrela'].includes(k)) continue; const a = r[k], b = d[k];
+        if (Array.isArray(b) && b.length) { if (!Array.isArray(a) || !a.length) r[k] = b.slice(); else if (b.every(x => typeof x !== 'object')) r[k] = [...new Set([...a, ...b])]; }
+        else if ((a === undefined || a === null || a === '') && b !== undefined && b !== null && b !== '') r[k] = b;
+        else if (typeof a === 'string' && typeof b === 'string' && (k === 'ementa' || k === 'explicacaoTexto') && b.length > a.length * 1.3) r[k] = b; }
+      try { if (typeof LK !== 'undefined') { let ch = false; for (const l of LK.items()) for (const s of ['a', 'b']) if (l[s] && l[s].t === 'jur' && l[s].id === id) { l[s].id = keepId; ch = true; } if (ch) { LK.ix = null; save('links'); } } } catch { }
+    }
+    r.editadoEm = r.editadoEm || nowISO(); await DB.put(r); IDX.delete(keepId);
+    await markDeleted(dropIds); for (const id of dropIds) { await DB.del(id); BYID.delete(id); IDX.delete(id); }
+    const drop = new Set(dropIds); RECS = RECS.filter(x => !drop.has(x.id)); computeDups(); jxScheduleSave();
+  }
+  async function dedupDialog() {
+    const st = toastSticky('Procurando julgados repetidos…'); await sleep(30); let groups; try { groups = await findDups(); } finally { st.remove(); }
+    const lab = r => esc(shortCit(r) || r.titulo || r.id);
+    const card = (g, gi) => { const rs = g.ids.map(id => BYID.get(id)).filter(Boolean); const best = rs.slice().sort((a, b) => dupScore(b) - dupScore(a))[0];
+      return `<div class="dupg" data-g="${gi}"><div class="row small"><b>${Math.round(g.sim * 100)}% de semelhança</b><span class="muted">· ${rs.length} registros</span><span class="spacer"></span><button class="btn sm ghost" data-ign="${gi}">Não são repetidos</button><button class="btn sm pri" data-mg="${gi}">Mesclar no escolhido</button></div>
+        ${rs.map(r => `<label class="dupr"><input type="radio" name="k${gi}" value="${esc(r.id)}" ${r === best ? 'checked' : ''}><div><div><b>${lab(r)}</b> <span class="small muted">${esc((r.tribunais || []).join('/'))} ${esc((r.anos || []).join(', '))} · ${esc(r.id)}${r.lido ? ' · ✓ lido' : ''}${r.estrela ? ' · ★' : ''}${(r.anotacoes || []).length ? ' · ' + r.anotacoes.length + ' anotação(ões)' : ''}${r.origem ? ' · ' + esc(r.origem) : ''}</span></div><div class="small">${esc(String(r.ementa || r.titulo || '').replace(/<[^>]+>/g, ' ').slice(0, 260))}…</div><a href="#" class="small" data-open="${esc(r.id)}">abrir</a></div></label>`).join('')}</div>`; };
+    if (!groups.length) return modal('<h3 style="margin-top:0">🧹 Julgados repetidos</h3><p>Não encontrei registros repetidos na sua base.</p><div class="acts"><button class="btn pri" data-close="ok">Fechar</button></div>');
+    const hi = groups.filter(g => g.sim >= .95).length;
+    await modal(`<h3 style="margin-top:0">🧹 Julgados repetidos</h3><p class="small muted">${groups.length} grupo(s) de possíveis repetidos: mesmo número de processo com texto parecido, ou ementa praticamente igual. Escolha qual registro fica (já vem marcado o que tem mais leitura, anotações e texto). Ao mesclar, o escolhido recebe as anotações, a marcação de lido e de estrela, os vínculos e o que faltar dos outros, e os demais são excluídos.</p>
+      ${hi ? `<div class="row" style="margin:6px 0 10px"><button class="btn" id="dupAll">Mesclar os ${hi} grupos com 95% ou mais de semelhança</button></div>` : ''}<div id="dupL" class="dupl">${groups.map(card).join('')}</div><div class="acts"><button class="btn" data-close="ok">Fechar</button></div>`,
+      { wide: true, onOpen(m, close) {
+        m.addEventListener('click', async e => {
+          const o = e.target.closest('[data-open]'); if (o) { e.preventDefault(); close('ok'); openRec(o.dataset.open); return; }
+          const ig = e.target.closest('[data-ign]'); if (ig) { const g = groups[+ig.dataset.ign]; const L = (await DB.get('dupIgnore')) || []; L.push(g.key); await DB.set('dupIgnore', L); ig.closest('.dupg').remove(); return; }
+          const mg = e.target.closest('[data-mg]'); if (mg) { const gi = +mg.dataset.mg, g = groups[gi]; const keep = m.querySelector(`[name=k${gi}]:checked`).value; await mergeDup(keep, g.ids.filter(x => x !== keep)); mg.closest('.dupg').innerHTML = `<p class="small">✓ Mesclado em ${esc(keep)}.</p>`; render(); return; }
+          if (e.target.closest('#dupAll')) { if (!(await confirmBox(`Mesclar ${hi} grupos com 95% ou mais de semelhança, mantendo o registro marcado em cada um?`, 'Mesclar'))) return; let n = 0; for (const [gi, g] of groups.entries()) { if (g.sim < .95) continue; const box = m.querySelector(`[data-g="${gi}"]`); if (!box || !box.querySelector('input')) continue; const keep = box.querySelector(`[name=k${gi}]:checked`).value; await mergeDup(keep, g.ids.filter(x => x !== keep)); box.innerHTML = `<p class="small">✓ Mesclado em ${esc(keep)}.</p>`; n++; } e.target.closest('#dupAll').remove(); render(); toast(n + ' grupos mesclados'); }
+        });
+      } });
+  }
   function mount(v, params = {}) {
     if (!HOST) {
       HOST = document.createElement('div'); HOST.className = 'jxhost';
       SR = HOST.attachShadow({ mode: 'open' });
       SR.innerHTML = `<style>${JX_CSS}</style>${JX_HTML}`;
+      const act = SR.querySelector('.actions'); if (act) { act.insertAdjacentHTML('afterbegin', '<button class="btn" id="btnDup" title="Procurar julgados repetidos e mesclar">🧹 <span class="lbl-txt">Repetidos</span></button>'); SR.getElementById('btnDup').onclick = () => dedupDialog(); }
       new MutationObserver(syncDark).observe(document.body, { attributes: true, attributeFilter: ['class'] });
     }
     syncDark(); v.className = 'view full'; v.appendChild(HOST);
@@ -5892,7 +6011,7 @@ async function markDeleted(ids) { ids.forEach(i => DELETED.add(i)); await DB.set
   async function settings() { if (!active()) { location.hash = '#/juris'; for (let i = 0; i < 120 && !active(); i++) await sleep(250); } if (active()) { loadCfgForm(); $('#dlgCfg').showModal(); } }
   async function cfg() { ensureHost(); if (!INITP) INITP = init().catch(e => console.error(e)); await INITP; return CFG; }
   async function setCfg(o) { const c = await cfg(); Object.assign(c, o); await DB.set('cfg', c); return c; }
-  return { mount, active, remote, read: jxRead, aiCtx, aiText, search, linksChanged, allRecs, find, labelOf, setLido, settings, cfg, setCfg, rec: id => BYID.get(id) || null, get count() { return RECS.length; } };
+  return { mount, active, remote, read: jxRead, aiCtx, aiText, search, linksChanged, allRecs, find, labelOf, setLido, settings, cfg, setCfg, rec: id => BYID.get(id) || null, async dedup() { ensureHost(); if (!INITP) INITP = init(); await INITP; return dedupDialog(); }, async findDups() { ensureHost(); if (!INITP) INITP = init(); await INITP; return findDups(); }, mergeDup, get count() { return RECS.length; } };
 
 })();
 
@@ -9648,7 +9767,7 @@ BANCAS (incidência): ${bancas.map(b => b[0] + ' = ' + b[1]).join('; ') || 'FGV;
 CRONOGRAMAS JÁ EXISTENTES: ${planList().map(c => c.name).join('; ') || '(nenhum)'}
 NORMAS (LEGIS):\n${LAWS.flat.slice(0, 900).map(l => l.name).join('\n')}`;
   onMsg && onMsg('A IA está montando…');
-  const r = await gemCall({ contents: [{ role: 'user', parts: [{ text: ctx + '\n\nPEDIDO DO USUÁRIO:\n' + text }] }], json: true, sys: AIP_SYS, temp: .2, maxTok: 16000 });
+  const r = await gemCall({ contents: [{ role: 'user', parts: [{ text: ctx + '\n\nPEDIDO DO USUÁRIO:\n' + text }] }], json: true, sys: AIP_SYS, temp: .2, maxTok: 16000, task: 'crono' });
   const o = mmParseObj(r.text); const ps = Array.isArray(o.planos) ? o.planos : [];
   if (!ps.length) { if (o.perguntas && o.perguntas.length) { const ans = await promptBox('A IA precisa saber:', '', { multiline: true, label: o.perguntas.join('\n') }); if (ans && ans.trim()) return aiPlanRun(text + '\n\nRespostas às perguntas: ' + o.perguntas.map((q, i) => q).join(' / ') + ' → ' + ans.trim(), onMsg); return; } throw new Error('nenhum cronograma no resultado'); }
   // pré-visualização
@@ -10125,7 +10244,7 @@ async function mpDialog(kind, m) {
           const parts = await mpFileParts(files); if (pasted) parts.push({ text: '--- Texto colado ---\n' + pasted });
           parts.push({ text: (isMap ? 'Extraia o mapa de incidência deste material.' : 'Extraia o conteúdo programático deste edital.') + (extra ? ' Instrução do usuário: ' + extra : '') });
           msg.textContent = 'A IA está lendo (pode levar alguns minutos em arquivos grandes)…';
-          const r = await gemCall({ contents: [{ role: 'user', parts }], json: true, sys: isMap ? MP_SYS_MAP : MP_SYS_ED, temp: 0.1 });
+          const r = await gemCall({ task: 'editais', contents: [{ role: 'user', parts }], json: true, sys: isMap ? MP_SYS_MAP : MP_SYS_ED, temp: 0.1 });
           const o = mpJson(r.text); let txt;
           if (isMap) { const mm = { assuntos: (o.assuntos || []).map(a => ({ d: a.disciplina || 'Geral', t: a.tema || a.subtema || a.ponto, s: a.subtema || '', p: a.ponto || '', c: +a.vezes || 0, obs: a.obs || '' })).filter(a => a.t && a.c), artigos: (o.artigos || []).map(a => ({ norma: a.norma, artigo: String(a.artigo || '').replace(/^art(igo)?\.?\s*/i, ''), c: +a.vezes || 0 })).filter(a => a.norma && a.artigo && a.c) };
             txt = mpMapToText(mm); if (!$('#mpN', box).value && o.nome) $('#mpN', box).value = o.nome; if (!$('#mpB', box).value && (o.banca || o.cargo)) $('#mpB', box).value = [o.banca, o.cargo].filter(Boolean).join(' — '); if (o.escala) $('#mpS', box).value = o.escala; box._fonte = o.fonte || ''; }
@@ -10218,6 +10337,7 @@ const TAB_CFG = {
   ],
   juris: () => [
     SX.h('Base de julgados'),
+    SX.btn('🧹 Procurar julgados repetidos e mesclar', () => { closeTabSettings(); JX.dedup(); }),
     SX.btn('⚙ Configurações da base: IA (Claude e Gemini), Google, vocabulário, aparência', () => { closeTabSettings(); JX.settings(); }),
     SX.note('Ali ficam as chaves de API da catalogação de decisões, o ID do cliente do Google da base e o tamanho do texto de leitura. As mesmas chaves aparecem em Perfil → Chaves e IDs.'),
     SX_SHARED.lk(), SX_SHARED.alk(),
@@ -10331,7 +10451,7 @@ async function viewPerfil(v) {
    <div class="row"><button class="btn sm" id="kjx">⚙ Mais opções da base de julgados</button><a class="btn sm" href="#/cronograma/gcal">📆 Google Agenda${g.on ? ' (ligado)' : ''}</a></div></div>
   <div class="card" id="pb"><h3 style="margin-top:0">Backup e downloads</h3><p class="small muted">Grifos, notas, progresso, cronogramas, tarefas, flashcards, questões, simulados e textos editados. ${FS.writable() ? 'Salvos automaticamente em JUSCONC/_plataforma (sincroniza pelo Google Drive com o iPad).' : ''} ${st.lastBackup ? 'Último salvamento na pasta: ' + fmtDT(st.lastBackup) + '.' : ''}</p>
    <label class="cfgrow"><span>Salvar automaticamente na pasta</span><input type="checkbox" class="sw" id="pab" ${st.autoBackup ? 'checked' : ''}></label>
-   <div class="row" style="margin-top:6px"><button class="btn" id="pbk">⬇ Baixar backup completo</button><label class="btn">⬆ Restaurar backup<input type="file" id="prest" accept=".json" style="display:none"></label><button class="btn" id="pnow" ${FS.writable() ? '' : 'disabled'}>💾 Salvar na pasta agora</button></div>
+   <div class="row" style="margin-top:6px"><button class="btn" id="pbk">⬇ Baixar backup completo</button><button class="btn" id="pbkL" title="Inclui o texto integral de todas as leis deste computador, para ler no iPad">⬇ Backup com o texto das leis (para o iPad)</button><label class="btn">⬆ Restaurar backup<input type="file" id="prest" accept=".json,.gz,application/json,application/gzip" style="display:none"></label><button class="btn" id="pnow" ${FS.writable() ? '' : 'disabled'}>💾 Salvar na pasta agora</button></div>
    <h4 class="cfgh">Downloads</h4><div class="row"><button class="btn" id="dlApp">⬇ Baixar a plataforma (arquivo .html)</button><button class="btn" id="dlIcs">⬇ Metas em .ics (agenda)</button><button class="btn" id="dlRx">⬇ Personalizações do Radar</button><button class="btn" id="dlJx">⬇ Base de julgados</button></div>
    <p class="small muted">O arquivo .html funciona sem internet no computador (aberto da pasta). Para o iPad, use o endereço do GitHub Pages.</p></div>
   <div class="card" id="pi"><h3 style="margin-top:0">iPad e este aparelho</h3>
@@ -10367,7 +10487,8 @@ async function viewPerfil(v) {
   $('#kjx').onclick = () => JX.settings();
   $('#pab').onchange = e => { st.autoBackup = e.target.checked; save('settings'); };
   $('#pbk').onclick = async () => { const d = await exportAll(true); download(new Blob([JSON.stringify(d)], { type: 'application/json' }), 'backup_plataforma_' + today() + '.json'); };
-  $('#prest').onchange = async e => { try { const sk = toastSticky('Lendo o backup…'); const o = JSON.parse(await e.target.files[0].text()); sk.remove(); if (!await confirmBox('Restaurar este backup? Os dados atuais deste navegador serão substituídos.', 'Restaurar', true)) return; await importAll(o); await loadData(); if (D.catalog?.files?.length) buildCatalog(D.catalog.files); await loadLaws(); applySettings(); updateTopChips(); const sm = IMPORT_SUMMARY || {}; await modal(`<h3>Backup restaurado</h3><p>Vieram: ${sm.files || 0} materiais da lista, progresso de ${sm.progress || 0}, marcações em ${sm.ann || 0} PDFs, ${sm.docs || 0} textos editados, ${sm.notes || 0} anotações, ${sm.cards || 0} flashcards, ${sm.questions || 0} questões e ${sm.crono || 0} cronograma(s).</p>${FS.mode ? '' : '<p class="small">Neste aparelho a pasta não está conectada: os materiais aparecem na lista e cada arquivo abre escolhendo-o no Google Drive na primeira vez. Os textos das leis vêm dos arquivos LEGIS_textos_*.json — importe-os em Legislação → “Importar textos”.</p>'}<div class="acts"><button class="btn pri" data-close="ok">OK</button></div>`); location.hash = '#/hoje'; route(); } catch (er) { $$('.toast').forEach(t => t.remove()); toast('Erro ao restaurar: ' + er.message, 6000); } };
+  $('#pbkL').onclick = async () => { const sk = toastSticky('Juntando os dados e o texto das leis…'); try { const d = await exportAll(true); d.lawtexts = await lawTextsAll(); const n = Object.keys(d.lawtexts).length; if (!n) { sk.remove(); return toast('Não há textos de leis neste aparelho (conecte a pasta JUSCONC no computador).', 7000); } const str = JSON.stringify(d); const gz = await gzBlob(str); sk.remove(); if (gz) download(gz, 'backup_plataforma_com_leis_' + today() + '.json.gz'); else download(new Blob([str], { type: 'application/json' }), 'backup_plataforma_com_leis_' + today() + '.json'); toast(`Backup com ${n} leis pronto (${Math.max(1, Math.round((gz ? gz.size : str.length) / 1048576))} MB). No iPad: Perfil › Restaurar backup e escolha este arquivo.`, 9000); } catch (er) { sk.remove(); toast('Erro: ' + er.message, 7000); } };
+  $('#prest').onchange = async e => { try { const sk = toastSticky('Lendo o backup…'); const o = await readBackupFile(e.target.files[0]); sk.remove(); if (!await confirmBox('Restaurar este backup? Os dados atuais deste navegador serão substituídos.', 'Restaurar', true)) return; await importAll(o); await loadData(); if (D.catalog?.files?.length) buildCatalog(D.catalog.files); await loadLaws(); applySettings(); updateTopChips(); const sm = IMPORT_SUMMARY || {}; await modal(`<h3>Backup restaurado</h3><p>Vieram: ${sm.files || 0} materiais da lista, progresso de ${sm.progress || 0}, marcações em ${sm.ann || 0} PDFs, ${sm.docs || 0} textos editados, ${sm.notes || 0} anotações, ${sm.cards || 0} flashcards, ${sm.questions || 0} questões e ${sm.crono || 0} cronograma(s)${sm.laws ? `, além do texto de ${sm.laws} leis (agora disponíveis para ler neste aparelho)` : ''}.</p>${FS.mode ? '' : '<p class="small">Neste aparelho a pasta não está conectada: os materiais aparecem na lista e cada arquivo abre escolhendo-o no Google Drive na primeira vez. Os textos das leis vêm dos arquivos LEGIS_textos_*.json — importe-os em Legislação → “Importar textos”.</p>'}<div class="acts"><button class="btn pri" data-close="ok">OK</button></div>`); location.hash = '#/hoje'; route(); } catch (er) { $$('.toast').forEach(t => t.remove()); toast('Erro ao restaurar: ' + er.message, 6000); } };
   $('#pnow').onclick = async () => { try { await doBackup(true); toast('Dados salvos na pasta'); } catch (er) { toast('Erro: ' + er.message); } };
   $('#dlApp').onclick = async () => { try { if (location.protocol === 'file:') throw new Error('Você já está usando o arquivo .html deste computador.'); const r = await fetch(location.href.split('#')[0], { cache: 'no-store' }); if (!r.ok) throw new Error('HTTP ' + r.status); download(await r.blob(), 'Plataforma de Estudos.html'); } catch (er) { toast(er.message); } };
   $('#dlIcs').onclick = () => { const n = gcIcs(); toast(n + ' eventos no arquivo'); };
@@ -10415,6 +10536,7 @@ const TAB_HELP = {
     ['Estudar com outras ferramentas', `Na seleção você também cria um flashcard ou uma questão. 🔊 lê a lei em voz alta e pode pular o que está entre parênteses. ◫ abre a lei ao lado de um PDF.`]
   ],
   juris: [
+    ['Julgados repetidos', `🧹 Repetidos (no alto da base, ou na engrenagem) procura registros duplicados: mesmo número de processo com texto parecido, ou ementa praticamente igual. Cada grupo mostra a semelhança e os registros lado a lado; escolha qual fica (já vem marcado o que tem mais leitura, anotações e texto) e toque em Mesclar: o escolhido recebe as anotações, o lido, a estrela, os vínculos e o que faltar dos outros, e os demais são excluídos. “Não são repetidos” tira o grupo da lista para sempre. Grupos com 95% ou mais podem ser mesclados de uma vez.`],
     ['Base de julgados', `É a sua base pessoal (Jurisprudentia). Use a busca por palavras ou por número de processo e os filtros de ramo, tribunal, tipo de precedente, tema, instituto, lei, súmula, tema repetitivo ou de repercussão geral, ano, órgão, relator e informativo. Os marcadores filtram lidos, com estrela, com anotações e 🔗 com vínculos.`],
     ['Cada julgado', `Abra o registro para ler a ementa, a tese e a explicação. Nele você marca como lido, dá estrela, faz anotações, edita os campos e usa 🔗 Vincular para ligar o julgado a um artigo de lei, a um PDF ou a outro julgado. ◧ abre o julgado ao lado.`],
     ['Catalogar decisões com IA', `Cole o texto ou envie o PDF de informativos e decisões: a IA (Claude ou Gemini, conforme as configurações da base) separa os julgados e preenche os campos para você revisar antes de incluir. As chaves ficam em ⚙ “Configurações da base” e em Perfil → Chaves e IDs.`],
@@ -11050,7 +11172,7 @@ async function mmAsk(text, o) {
   let last;
   for (let k = 0; k < 2; k++) {
     try {
-      const r = await gemCall({ contents: [{ role: 'user', parts: [{ text: prompt + (k ? '\n\n(Na tentativa anterior a resposta ficou longa demais e foi cortada: seja mais conciso nos itens, sem perder a cobertura do texto.)' : '') }] }], json: true, sys: mmSys(o), temp: .3, maxTok: 65536, signal: o.signal });
+      const r = await gemCall({ contents: [{ role: 'user', parts: [{ text: prompt + (k ? '\n\n(Na tentativa anterior a resposta ficou longa demais e foi cortada: seja mais conciso nos itens, sem perder a cobertura do texto.)' : '') }] }], json: true, sys: mmSys(o), temp: .3, maxTok: 65536, signal: o.signal, task: 'mapas' });
       const obj = mmParseObj(r.text); const nodes = mmFromAi(obj.nos || obj.nodes || obj.mapa);
       if (!nodes.length) throw new Error('a IA devolveu um mapa vazio');
       return { obj, nodes, model: r.model };
@@ -11291,7 +11413,7 @@ async function mmAiAdjust(m, node, h) {
   const prompt = `Este é ${node ? 'um ramo de um mapa mental' : 'um mapa mental'} (JSON):\n${JSON.stringify(cur)}\n\nPEDIDO DO USUÁRIO: ${ins}\n\nDevolva ${node ? 'SOMENTE o ramo ajustado, como objeto JSON {"t":"...","a":"...","f":[...]} (o mesmo formato, com o texto do item principal)' : 'SOMENTE o mapa ajustado, no formato {"titulo":"...","nos":[...]}'}, mantendo o estilo e a marcação.${src ? `\n\nTEXTO DE ORIGEM:\n"""\n${src.slice(0, 300000)}\n"""` : ''}`;
   const st = toastSticky('🤖 Ajustando o mapa…');
   try {
-    const res = await gemCall({ contents: [{ role: 'user', parts: [{ text: prompt }] }], json: true, sys: mmSys({ jur, ramo: m.ramo, assunto: m.assunto }), temp: .3, maxTok: 65536 });
+    const res = await gemCall({ contents: [{ role: 'user', parts: [{ text: prompt }] }], json: true, sys: mmSys({ jur, ramo: m.ramo, assunto: m.assunto }), temp: .3, maxTok: 65536, task: 'mapas' });
     const o = mmParseObj(res.text); st.remove();
     if (node) { const nn = mmFromAi([o.t ? o : (o.nos || [])[0]])[0]; if (!nn) throw new Error('resposta vazia'); h.snap(); node.t = nn.t; node.ch = nn.ch; if (nn.a) node.a = nn.a; node.c = false; }
     else { const ns = mmFromAi(o.nos || []); if (!ns.length) throw new Error('resposta vazia'); h.snap(); m.nodes = ns; if (o.titulo && !m.src?.part) m.title = o.titulo; }

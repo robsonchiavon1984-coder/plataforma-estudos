@@ -839,6 +839,12 @@ input.sw:checked{background:var(--acc)}input.sw:checked::after{left:21px}
 .navbtns .iconbtn{font-size:22px;line-height:1;font-weight:500;padding-bottom:3px}
 .navbtns .iconbtn:disabled{opacity:.35;cursor:default}
 @media (max-width:700px){.navbtns .iconbtn{width:34px;min-width:34px}}
+
+/* leitor: realce da frase no PDF */
+.ttshl{position:absolute;inset:0;pointer-events:none;z-index:2}
+.ttshl i{position:absolute;background:rgba(255,200,40,.42);border-radius:3px;mix-blend-mode:multiply}
+.pages.theme-dark .ttshl i{background:rgba(255,200,40,.35);mix-blend-mode:screen}
+.ttsbar [data-k="tap"].on{background:var(--accsoft);color:var(--acc)}
 </style></head>
 <body><div style="padding:40px;font-family:sans-serif">Carregando a plataforma…</div>
 <script>/**
@@ -2039,7 +2045,7 @@ function pdfMouseUp(e) {
           if (k === 'note') { const t = await promptBox('Nota sobre o trecho', '', { multiline: true, label: '“' + cur.text.slice(0, 140) + '”' }); if (t) { createTextMarks('hl', cur, '#ffb74d'); const pg = +Object.keys(cur.by)[0]; const r0 = cur.by[pg][0]; addAnn({ type: 'note', page: pg, x: Math.max(8, r0[0] - 10), y: r0[1] + 4, text: t + '\n— sobre: ' + cur.text.slice(0, 200), color: '#ffeb3b' }); } }
           if (k === 'link') { p.remove(); getSelection().removeAllRanges(); LK.act(lkPdfEp(cur)); return; }
           if (k === 'mm') { const pg = +Object.keys(cur.by)[0]; p.remove(); getSelection().removeAllRanges(); mmGenText(fixSpaced(cur.text), { t: 'pdf', path: P.f.path, label: P.f.name.replace(/\.pdf$/i, '') + ', p. ' + pg, page: pg }); return; }
-          if (k === 'tts') TTS.speakPlain(fixSpaced(cur.text), 'Seleção');
+          if (k === 'tts') { const sl = getSelection(); const n0 = sl.rangeCount ? sl.getRangeAt(0) : null; const d = n0 && n0.startContainer.parentElement?.closest('.pg'); if (d) { const pg = +d.dataset.n; const X = pdfTlIx(pg); const pos = X ? pdfCompactPos(X, n0.startContainer, n0.startOffset) : 0; p.remove(); sl.removeAllRanges(); TTS.readPdfAt(pg, pos); } else TTS.speakPlain(fixSpaced(cur.text), 'Seleção'); }
           if (k === 'fc') newCardDialog({ front: fixSpaced(cur.text), src: P.f.name + ', p. ' + Object.keys(cur.by)[0] });
           if (k === 'q') location.hash = '#/questoes/criar?enun=' + encodeURIComponent(fixSpaced(cur.text).slice(0, 3000)) + '&disc=' + encodeURIComponent(P.f.disc || '');
           if (k === 'copy') navigator.clipboard?.writeText(fixSpaced(cur.text));
@@ -2369,7 +2375,7 @@ function toggleDocSide(mode, force) {
 }
 const BLOCKS = /^(P|DIV|H[1-6]|LI|TD|TH|TR|BLOCKQUOTE|SECTION|ARTICLE|HEADER|FOOTER|UL|OL|TABLE|PRE|BR|DT|DD|FIGCAPTION)$/;
 function blockOf(n, root) { let e = n.parentElement; while (e && e !== root && !BLOCKS.test(e.tagName)) e = e.parentElement; return e; }
-function textIndex(root) { const nodes = []; let s = ''; let lastB = null; const skipRev = root.classList?.contains('hiderev'); const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) { if (skipRev && n.parentElement?.closest('strike,s,del')) continue; const b = blockOf(n, root); if (lastB && b !== lastB && !/\s$/.test(s)) s += '\n'; lastB = b; nodes.push([n, s.length]); s += n.nodeValue; } return { nodes, s }; }
+function textIndex(root, hard) { const nodes = []; let s = ''; let lastB = null; const skipRev = root.classList?.contains('hiderev'); const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) { if (skipRev && n.parentElement?.closest('strike,s,del')) continue; const b = blockOf(n, root); if (lastB && b !== lastB && (hard || !/\s$/.test(s))) s += '\n'; lastB = b; nodes.push([n, s.length]); s += n.nodeValue; } return { nodes, s }; }
 function rangeFromOffsets(idx, a, b) {
   const find = off => { let lo = 0, hi = idx.nodes.length - 1; while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (idx.nodes[mid][1] <= off) lo = mid; else hi = mid - 1; } return idx.nodes[lo]; };
   const [n1, o1] = find(a); const [n2, o2] = find(Math.max(a, b - 1)); const r = document.createRange();
@@ -2730,9 +2736,10 @@ const TTS = {
   showBar(title) {
     if (!TTS.bar) {
       TTS.bar = el(`<div class="ttsbar"><button class="iconbtn" data-k="prev" title="Frase anterior">⏮</button><button class="iconbtn" data-k="play" title="Pausar/continuar">⏸</button><button class="iconbtn" data-k="next" title="Próxima frase">⏭</button><button class="iconbtn" data-k="stop" title="Parar">⏹</button>
-      <div style="flex:1;min-width:120px;display:flex;flex-direction:column;gap:3px"><div class="cur" id="ttscur"></div><div class="row" style="gap:6px;flex-wrap:nowrap"><span class="small" id="ttsel" style="font-variant-numeric:tabular-nums;min-width:40px">0:00</span><input type="range" id="ttsseek" min="0" max="1000" value="0" style="flex:1;height:4px;accent-color:var(--acc)" title="Arraste para ir a outro ponto do texto"><span class="small" id="ttstot" style="font-variant-numeric:tabular-nums;min-width:44px">0:00</span><span class="small muted" id="ttsrest" style="white-space:nowrap"></span></div></div><select id="ttsrate" title="Velocidade">${[0.7, 0.8, 0.9, 1, 1.1, 1.2, 1.3, 1.5, 1.7, 2, 2.5, 3].map(r => `<option value="${r}">${r}×</option>`).join('')}</select><select id="ttsvoice" title="Voz" style="max-width:190px"></select><button class="iconbtn" data-k="paren" title="Ler ou pular o que está entre parênteses (referências de julgados, remissões)">( )</button><button class="iconbtn" data-k="cfg" title="Ajustes e dicionário de pronúncia">⚙</button><button class="iconbtn" data-k="close" title="Fechar">✕</button></div>`);
-      document.body.appendChild(TTS.bar); setTimeout(() => TTS.parenBtn(), 0);
-      TTS.bar.onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; const k = b.dataset.k; if (k === 'play') TTS.toggle(); if (k === 'stop') TTS.stop(); if (k === 'prev') TTS.jump(-1); if (k === 'next') TTS.jump(1); if (k === 'close') { TTS.stop(); clearInterval(TTS.timer); TTS.bar.remove(); TTS.bar = null; } if (k === 'cfg') ttsSettings(); if (k === 'paren') TTS.setParen(!D.settings.tts.skipParen); };
+      <div style="flex:1;min-width:120px;display:flex;flex-direction:column;gap:3px"><div class="cur" id="ttscur"></div><div class="row" style="gap:6px;flex-wrap:nowrap"><span class="small" id="ttsel" style="font-variant-numeric:tabular-nums;min-width:40px">0:00</span><input type="range" id="ttsseek" min="0" max="1000" value="0" style="flex:1;height:4px;accent-color:var(--acc)" title="Arraste para ir a outro ponto do texto"><span class="small" id="ttstot" style="font-variant-numeric:tabular-nums;min-width:44px">0:00</span><span class="small muted" id="ttsrest" style="white-space:nowrap"></span></div></div><select id="ttsrate" title="Velocidade">${[0.7, 0.8, 0.9, 1, 1.1, 1.2, 1.3, 1.5, 1.7, 2, 2.5, 3].map(r => `<option value="${r}">${r}×</option>`).join('')}</select><select id="ttsvoice" title="Voz" style="max-width:190px"></select><button class="iconbtn" data-k="paren" title="Ler ou pular o que está entre parênteses (referências de julgados, remissões)">( )</button><button class="iconbtn" data-k="tap" title="Tocar num parágrafo do texto para a leitura começar dali">👆</button><button class="iconbtn" data-k="cfg" title="Ajustes e dicionário de pronúncia">⚙</button><button class="iconbtn" data-k="close" title="Fechar">✕</button></div>`);
+      document.body.appendChild(TTS.bar); setTimeout(() => { TTS.parenBtn(); TTS.tapBtn(); }, 0);
+      if (ttsTapOn() && (D.settings.tts.tapHint || 0) < 3) { D.settings.tts.tapHint = (D.settings.tts.tapHint || 0) + 1; save('settings'); setTimeout(() => toast('Dica: toque em qualquer parágrafo do texto para a leitura começar dali (👆 na barra liga e desliga).', 6000), 900); }
+      TTS.bar.onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; const k = b.dataset.k; if (k === 'play') TTS.toggle(); if (k === 'stop') TTS.stop(); if (k === 'prev') TTS.jump(-1); if (k === 'next') TTS.jump(1); if (k === 'close') { TTS.stop(); clearInterval(TTS.timer); TTS.bar.remove(); TTS.bar = null; } if (k === 'cfg') ttsSettings(); if (k === 'paren') TTS.setParen(!D.settings.tts.skipParen); if (k === 'tap') { D.settings.tts.tapJump = !ttsTapOn(); save('settings'); TTS.tapBtn(); toast(ttsTapOn() ? 'Toque num parágrafo do texto para a leitura começar dali' : 'Tocar no texto não muda mais a leitura', 4000); } };
       const seek = $('#ttsseek', TTS.bar); seek.addEventListener('input', () => { TTS.seeking = true; }); seek.addEventListener('change', () => { TTS.seeking = false; TTS.seekTo(+seek.value / 1000); });
       clearInterval(TTS.timer); TTS.timer = setInterval(() => TTS.updateTime(), 400);
       $('#ttsrate', TTS.bar).onchange = e => { D.settings.tts.rate = +e.target.value; save('settings'); TTS.restartCur(); };
@@ -2778,7 +2785,9 @@ const TTS = {
     $('#ttsrest', TTS.bar).textContent = tot - el > 60 ? 'faltam ' + fmtMin((tot - el) / 60) : ''; if (!TTS.seeking) $('#ttsseek', TTS.bar).value = tot ? Math.round(el / tot * 1000) : 0;
   },
   seekTo(frac) { if (!TTS.q.length) return; const { tot } = TTS.times(); const target = frac * tot; let acc = 0, k = 0; for (; k < TTS.q.length - 1; k++) { if (acc + TTS.est(k) > target) break; acc += TTS.est(k); } TTS.i = k; TTS.playing = true; TTS.paused = false; if (FABER.ctx) FABER.ctx.resume(); TTS.speakCur(); },
+  goto(k) { if (!TTS.q.length) return; if (FABER.ctx) FABER.ctx.resume(); TTS.i = clamp(k, 0, TTS.q.length - 1); TTS.playing = true; TTS.paused = false; TTS.remember(); TTS.speakCur(); },
   highlight(it) {
+    if (it && it.page && P.doc && $('#pages')) { if (P.cur !== it.page && typeof goPage === 'function') goPage(it.page); const g = TTS.gen; if (!pdfPaintHL(it)) setTimeout(() => { if (g === TTS.gen && TTS.q[TTS.i] === it) pdfPaintHL(it); }, 900); return; }
     if (!CSS.highlights) return; CSS.highlights.delete('tts');
     if (it.range) { try { CSS.highlights.set('tts', new Highlight(it.range)); const r = it.range.getBoundingClientRect(); const sc = it.range.startContainer.parentElement?.closest('.docwrap,.view'); if (r.top < 80 || r.bottom > innerHeight - 110) it.range.startContainer.parentElement?.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch { } }
     if (it.page && typeof goPage === 'function' && P.doc && P.cur !== it.page) goPage(it.page);
@@ -2797,29 +2806,39 @@ const TTS = {
     TTS.parenBtn(); toast(on ? 'O leitor vai pular o que está entre parênteses.' : 'O leitor volta a ler o que está entre parênteses.');
     if (TTS.playing && !TTS.paused) TTS.restartCur();
   },
+  tapBtn() { const b = TTS.bar && $('[data-k="tap"]', TTS.bar); if (b) b.classList.toggle('on', ttsTapOn()); },
   parenBtn() { const b = TTS.bar && $('[data-k="paren"]', TTS.bar); if (b) { b.classList.toggle('on', !!D.settings.tts.skipParen); b.title = D.settings.tts.skipParen ? 'Pulando o que está entre parênteses (toque para voltar a ler)' : 'Lendo o que está entre parênteses (toque para pular)'; } },
   restartCur() { TTS.cache = new Map(); FABER.clear(); if (TTS.playing) TTS.speakCur(); },
-  stop(keepBar) { TTS.gen++; TTS.playing = false; TTS.paused = false; speechSynthesis.cancel(); TTS.stopNode(); FABER.clear(); if (FABER.ctx && FABER.ctx.state === 'suspended') FABER.ctx.resume(); CSS.highlights?.delete('tts'); if (!keepBar && TTS.bar) { const pb = $('[data-k="play"]', TTS.bar); if (pb) pb.textContent = '▶'; TTS.paused = true; } },
-  finish() { TTS.playing = false; CSS.highlights?.delete('tts'); const c = $('#ttscur', TTS.bar); if (c) c.textContent = 'Leitura concluída.'; const pb = $('[data-k="play"]', TTS.bar); if (pb) pb.textContent = '▶'; TTS.paused = true; TTS.i = Math.max(0, TTS.q.length - 1); },
+  stop(keepBar) { $$('.ttshl').forEach(x => x.remove()); TTS.gen++; TTS.playing = false; TTS.paused = false; speechSynthesis.cancel(); TTS.stopNode(); FABER.clear(); if (FABER.ctx && FABER.ctx.state === 'suspended') FABER.ctx.resume(); CSS.highlights?.delete('tts'); if (!keepBar && TTS.bar) { const pb = $('[data-k="play"]', TTS.bar); if (pb) pb.textContent = '▶'; TTS.paused = true; } },
+  finish() { TTS.playing = false; CSS.highlights?.delete('tts'); $$('.ttshl').forEach(x => x.remove()); const c = $('#ttscur', TTS.bar); if (c) c.textContent = 'Leitura concluída.'; const pb = $('[data-k="play"]', TTS.bar); if (pb) pb.textContent = '▶'; TTS.paused = true; TTS.i = Math.max(0, TTS.q.length - 1); },
   speakPlain(text, title) { const items = splitSentences(String(text || '')).map(x => ({ s: x.s })); if (!items.length) return toast('Nada para ler'); TTS.start(items, null, title); },
   readElement(root, title, fromRange) {
-    const idx = textIndex(root); const sents = splitSentences(idx.s); if (!sents.length) return toast('Nada para ler');
+    const idx = textIndex(root, true); /* cada parágrafo começa uma frase nova */ const sents = splitSentences(idx.s); if (!sents.length) return toast('Nada para ler');
     const items = sents.map(x => { let range = null; try { range = rangeFromOffsets(idx, x.a, x.b); } catch { } return { s: x.s, range }; });
     let start = 0;
     if (fromRange) { for (let k = 0; k < items.length; k++) { const r = items[k].range; if (r && r.compareBoundaryPoints(Range.END_TO_START, fromRange) <= 0 && r.compareBoundaryPoints(Range.START_TO_END, fromRange) >= 0) { start = k; break; } if (r && r.compareBoundaryPoints(Range.START_TO_START, fromRange) >= 0) { start = k; break; } } }
     else { const sel = getSelection(); if (sel.rangeCount && !sel.isCollapsed && root.contains(sel.anchorNode)) return TTS.readElement(root, title, sel.getRangeAt(0)); const wrap = root.closest('.docwrap'); if (wrap && wrap.scrollTop > 50) { for (let k = 0; k < items.length; k++) { const r = items[k].range?.getBoundingClientRect(); if (r && r.top > 60) { start = k; break; } } } }
     TTS.start(items, { memKey: 'el:' + (DOC?.key || title) }, title, start);
   },
+  async readPdfAt(pg, pos) {
+    if (!P.doc) return; const doc = P.doc;
+    const load = async p => splitSentences(await pdfPageText(p)).filter(x => !isWatermark(x.s)).map(x => ({ s: x.s, page: p }));
+    let page = pg; const items = await load(page); pdfLocate(page, items);
+    let k = items.findIndex(it => it.c1 !== undefined && it.c1 > pos); if (k < 0) k = items.findIndex(it => it.c0 === undefined) >= 0 && pos === 0 ? 0 : Math.max(0, items.length - 1);
+    const src = { memKey: 'pdf:' + P.key, pdfTotal: doc.numPages, more: async () => { if (P.doc !== doc || page >= doc.numPages) return false; page++; const nx = await load(page); TTS.q.push(...nx); if (!nx.length) return src.more(); return true; } };
+    if (!items.length) return TTS.readPdf(pg);
+    TTS.start(items, src, P.f.name, k);
+  },
   async readPdf(fromPage) {
     if (!P.doc) return; let page = fromPage || P.cur; const doc = P.doc;
-    const sel = getSelection(); if (sel.rangeCount && !sel.isCollapsed && $('#pages')?.contains(sel.anchorNode)) return TTS.speakPlain(sel.toString(), 'Seleção do PDF');
+    const sel = getSelection(); if (sel.rangeCount && !sel.isCollapsed && $('#pages')?.contains(sel.anchorNode)) { const r = sel.getRangeAt(0); const d = r.startContainer.parentElement?.closest('.pg'); if (d) { const pg = +d.dataset.n; const X = pdfTlIx(pg); sel.removeAllRanges(); return TTS.readPdfAt(pg, X ? pdfCompactPos(X, r.startContainer, r.startOffset) : 0); } return TTS.speakPlain(sel.toString(), 'Seleção do PDF'); }
     const load = async pg => splitSentences(await pdfPageText(pg)).filter(x => !isWatermark(x.s)).map(x => ({ s: x.s, page: pg }));
     let items = await load(page); while (!items.length && page < doc.numPages) { page++; items = await load(page); }
     const src = { memKey: 'pdf:' + P.key, pdfTotal: doc.numPages, more: async () => { if (P.doc !== doc || page >= doc.numPages) return false; page++; const nx = await load(page); TTS.q.push(...nx); if (!nx.length) return src.more(); return true; } };
     TTS.start(items, src, P.f.name);
   },
   startAuto() {
-    if (TTS.bar && TTS.q.length && TTS.where === location.hash) { TTS.toggle(); return; }
+    const sel0 = getSelection(); if (TTS.bar && TTS.q.length && TTS.where === location.hash && (!sel0 || sel0.isCollapsed)) { TTS.toggle(); return; }
     const sel = getSelection(); const st = sel && !sel.isCollapsed ? sel.toString() : '';
     if (typeof JX !== 'undefined' && JX.active()) return st ? TTS.speakPlain(st, 'Seleção') : JX.read();
     if (typeof RX !== 'undefined' && RX.active()) return st ? TTS.speakPlain(st, 'Seleção') : RX.read();
@@ -2832,6 +2851,71 @@ const TTS = {
     const v = $('#view'); TTS.readElement(v, 'Página');
   }
 };
+/* ---- leitor: realce no PDF, tocar num parágrafo para ler dali, ouvir a partir da seleção ---- */
+function ttsCompact(s) { return String(s || '').toLowerCase().replace(/[\s\-­‐-―]+/g, ''); }
+function pdfTlIx(pg) {
+  const d = P.pages && P.pages[pg]; const tl = d && d.querySelector('.textLayer'); if (!tl || !tl.firstChild) return null;
+  if (tl._tix) return tl._tix;
+  const idx = textIndex(tl); const map = []; let c = '';
+  for (let i = 0; i < idx.s.length; i++) { const ch = idx.s[i]; if (/[\s\-­‐-―]/.test(ch)) continue; c += ch.toLowerCase(); map.push(i); }
+  return (tl._tix = { tl, idx, c, map });
+}
+// posição (no texto compacto) de cada frase da página, na ordem
+function pdfLocate(pg, items) {
+  const X = pdfTlIx(pg); if (!X) return null; let from = 0;
+  for (const it of items) {
+    if (it.page !== pg) continue; if (it._tl === X.tl && it.c0 !== undefined) { from = Math.max(from, it.c1 - 3); continue; }
+    const cs = ttsCompact(it.s); if (!cs) continue; let a = -1;
+    for (const [k0, n] of [[0, 24], [Math.floor(cs.length / 2), 18], [Math.max(0, cs.length - 18), 18]]) { const key = cs.slice(k0, k0 + n); if (key.length < 6 && cs.length > 8) continue; let p = X.c.indexOf(key, from); if (p < 0) p = X.c.indexOf(key); if (p >= 0) { a = Math.max(0, p - k0); break; } }
+    if (a < 0) continue; it._tl = X.tl; it.c0 = a; it.c1 = Math.min(X.c.length, a + cs.length); from = it.c1 - 3;
+  }
+  return X;
+}
+function pdfItemRange(it) {
+  const X = pdfLocate(it.page, TTS.q); if (!X || it.c0 === undefined || it._tl !== X.tl) return null;
+  try { return rangeFromOffsets(X.idx, X.map[it.c0], X.map[Math.max(it.c0, it.c1 - 1)] + 1); } catch { return null; }
+}
+function pdfPaintHL(it) {
+  $$('.ttshl').forEach(x => x.remove()); if (!it || !it.page) return false;
+  const r = pdfItemRange(it); if (!r) return false; const d = P.pages[it.page]; const dr = d.getBoundingClientRect();
+  const box = el('<div class="ttshl"></div>'); for (const q of r.getClientRects()) { if (q.width < 1 || q.height < 1) continue; const b = document.createElement('i'); b.style.cssText = `left:${q.left - dr.left - 1}px;top:${q.top - dr.top - 1}px;width:${q.width + 2}px;height:${q.height + 2}px`; box.appendChild(b); }
+  d.appendChild(box); const rr = r.getBoundingClientRect(); const pe = $('#pages'); const pr = pe.getBoundingClientRect();
+  if (rr.top < pr.top + 60 || rr.bottom > pr.bottom - 110) pe.scrollBy({ top: rr.top - pr.top - pe.clientHeight * .35, behavior: 'smooth' });
+  return true;
+}
+// ponto da tela → página e posição no texto compacto
+function pdfPosAt(x, y) {
+  const d = document.elementsFromPoint(x, y).find(e => e.classList && e.classList.contains('pg')) || (document.elementFromPoint(x, y) || {}).closest?.('.pg'); if (!d) return null;
+  const pg = +d.dataset.n; const X = pdfTlIx(pg); if (!X) return { pg, pos: 0 };
+  let best = null, bd = 1e9;
+  for (const s of X.tl.querySelectorAll('span')) { const q = s.getBoundingClientRect(); if (!q.width) continue; const dy = y < q.top ? q.top - y : y > q.bottom ? y - q.bottom : 0; const dx = x < q.left ? q.left - x : x > q.right ? x - q.right : 0; const dd = dy * 4 + dx; if (dd < bd) { bd = dd; best = [s, q]; } if (!dd) break; }
+  if (!best) return { pg, pos: 0 };
+  const [s, q] = best; const tn = s.firstChild; if (!tn) return { pg, pos: 0 }; const len = tn.nodeValue.length; const off = clamp(Math.round((x - q.left) / Math.max(1, q.width) * len), 0, len);
+  return { pg, pos: pdfCompactPos(X, tn, off) };
+}
+function pdfCompactPos(X, node, off) {
+  if (node && node.nodeType === 1) { const c = node.childNodes[off] || node; const t = c.nodeType === 3 ? c : document.createTreeWalker(c, NodeFilter.SHOW_TEXT).nextNode(); if (t) { node = t; off = 0; } }
+  const e = X.idx.nodes.find(n => n[0] === node); if (!e) return 0; const abs = e[1] + off;
+  let lo = 0, hi = X.map.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (X.map[m] < abs) lo = m + 1; else hi = m; } return lo;
+}
+function ttsTapOn() { return D.settings.tts.tapJump !== false; }
+document.addEventListener('click', e => {
+  if (!TTS.bar || !TTS.q.length || !ttsTapOn() || TTS.where !== location.hash) return;
+  if (e.target.closest('a,button,input,select,textarea,label,.cmt,.lkchip,.notepop,.popup,.ttsbar,.modal,svg.ann .a,.pgn')) return;
+  const sel = getSelection(); if (sel && !sel.isCollapsed) return;
+  const paper = $('#paper');
+  if (paper && paper.contains(e.target) && !paper.isContentEditable && TTS.src && !TTS.src.pdfTotal) {
+    let cr = null; if (document.caretRangeFromPoint) cr = document.caretRangeFromPoint(e.clientX, e.clientY); else if (document.caretPositionFromPoint) { const p = document.caretPositionFromPoint(e.clientX, e.clientY); if (p) { cr = document.createRange(); cr.setStart(p.offsetNode, p.offset); } }
+    if (!cr) return; let k = TTS.q.findIndex(it => it.range && it.range.comparePoint(cr.startContainer, cr.startOffset) <= 0);
+    if (k < 0) return; // ponto entre duas frases: começa na seguinte
+    TTS.goto(k); return;
+  }
+  const pe = $('#pages'); if (pe && pe.contains(e.target) && TTS.src && TTS.src.pdfTotal && TTS.src.memKey === 'pdf:' + P.key) {
+    const at = pdfPosAt(e.clientX, e.clientY); if (!at) return;
+    const inQ = TTS.q.some(it => it.page === at.pg); if (inQ) { pdfLocate(at.pg, TTS.q); const k = TTS.q.findIndex(it => it.page === at.pg && it.c1 !== undefined && it.c1 > at.pos); if (k >= 0) return TTS.goto(k); }
+    TTS.readPdfAt(at.pg, at.pos);
+  }
+});
 async function ttsSettings() {
   await modal(`<h3>🔊 Leitor em voz — ajustes</h3><p class="small muted">Lê PDFs (página a página, seguindo a rolagem), arquivos Word, leis, anotações, páginas HTML, questões e flashcards. Abreviaturas jurídicas não quebram a frase; números de processo são lidos dígito a dígito; letras separadas por espaço nos PDFs são juntadas. A posição é lembrada por documento.</p>
   <div class="card" style="margin:10px 0"><b>Voz</b><div class="row" style="margin-top:8px"><span class="pill" id="teng"><button data-e="faber" class="${ttsEngine() === 'faber' ? 'on' : ''}">🎙️ Faber (natural, offline)</button><button data-e="sistema" class="${ttsEngine() === 'sistema' ? 'on' : ''}">Voz do sistema</button></span><button class="btn sm" id="tfab">Configurar a voz Faber</button></div><label class="row small" style="margin-top:8px;gap:6px"><input type="checkbox" id="tparen" style="width:auto"> Não ler o que está entre parênteses (por exemplo, a identificação do julgado ou "Vide ADIN 4296")</label><label class="f" style="margin-top:10px">Expressões e frases que não devem ser lidas (uma por linha)</label><textarea id="tskip" style="min-height:90px;font-family:monospace;width:100%" placeholder="(Redação dada pela Lei *)
@@ -10550,7 +10634,7 @@ const TAB_HELP = {
     ['Ler e marcar PDFs', `Ferramentas: só ler (Esc), selecionar marcação (V), grifar (G), sublinhar (U), tachar (K), marca-texto à mão livre (M), caneta (P), retângulo, círculo, seta, linha, texto (T), nota (N) e borracha (E). Ctrl+Z desfaz e Ctrl+Y refaz. 🔎 busca no PDF, ☰ lista as marcações, e ⋯ mostra as ferramentas extras: tema (normal, sépia, noturno), tela cheia, modo foco, baixar o PDF com as anotações e converter em texto editável.`],
     ['iPad e Apple Pencil', `Com “só a caneta desenha” ligado, o Apple Pencil grifa e escreve e o dedo apenas rola a página. Desligue para desenhar também com o dedo. O botão fica na barra do PDF e nesta engrenagem.`],
     ['Vincular trechos', `Selecione um trecho do PDF e toque em “🔗 Vincular” para ligá-lo a um artigo de lei, a um julgado da base, a outro PDF ou a uma anotação. Os vínculos valem nos dois sentidos e aparecem como 🔗 na margem. Os vínculos automáticos ligam as citações explícitas, como “art. 5º da CF” ou “REsp 1.234.567”.`],
-    ['Progresso e leitura em voz', `A página em que você parou fica guardada e alimenta o “Continuar lendo”. 🔊 lê a partir da página aberta. Para estudar com a lei ao lado, use ◫.`],
+    ['Progresso e leitura em voz', `A página em que você parou fica guardada e alimenta o “Continuar lendo”. 🔊 lê a partir da página aberta; com a leitura ligada, toque em qualquer parágrafo para ela pular para lá (👆 na barra liga e desliga), e a frase lida fica realçada na página. Selecionando um trecho e tocando em 🔊 Ouvir, a leitura começa ali e segue pelas páginas seguintes. Para estudar com a lei ao lado, use ◫.`],
     ['Arquivos novos', `Coloque arquivos novos na pasta, ou use ＋ Adicionar, e depois “Atualizar a lista”. Os arquivos novos ganham um selo e geram um aviso no 🔔.`]
   ],
   leis: [
@@ -10559,7 +10643,7 @@ const TAB_HELP = {
     ['Sumário e artigos lidos', `O sumário ao lado lista títulos, capítulos e artigos. Marque a caixa do artigo para registrá-lo como lido: isso alimenta o progresso da lei e as missões. Os cronogramas de lei seca marcam sozinhos os artigos que você cumpre.`],
     ['Texto revogado', `O texto riscado (revogado) pode ser ocultado pelo botão da barra ou por esta engrenagem.`],
     ['Vínculos', `🔗 na margem mostra o que está ligado ao artigo: julgados da base, páginas de PDF, outras leis (remissões) e apostilas. Os automáticos vêm das citações explícitas; os manuais você cria selecionando o trecho e tocando em “🔗 Vincular”.`],
-    ['Estudar com outras ferramentas', `Na seleção você também cria um flashcard ou uma questão. 🔊 lê a lei em voz alta e pode pular o que está entre parênteses. ◫ abre a lei ao lado de um PDF.`]
+    ['Estudar com outras ferramentas', `Na seleção você também cria um flashcard ou uma questão. 🔊 lê a lei em voz alta, realçando a frase lida, e pode pular o que está entre parênteses; com a leitura ligada, toque em qualquer parágrafo para começar dali. ◫ abre a lei ao lado de um PDF.`]
   ],
   juris: [
     ['Julgados repetidos', `🧹 Repetidos (no alto da base, ou na engrenagem) procura registros duplicados: mesmo número de processo com texto parecido, ou ementa praticamente igual. Cada grupo mostra a semelhança e os registros lado a lado; escolha qual fica (já vem marcado o que tem mais leitura, anotações e texto) e toque em Mesclar: o escolhido recebe as anotações, o lido, a estrela, os vínculos e o que faltar dos outros, e os demais são excluídos. “Não são repetidos” tira o grupo da lista para sempre. Grupos com 95% ou mais podem ser mesclados de uma vez.`],

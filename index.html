@@ -814,6 +814,25 @@ input.sw:checked{background:var(--acc)}input.sw:checked::after{left:21px}
 .dupg{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 0}
 .dupr{display:flex;gap:10px;align-items:flex-start;padding:8px 4px;border-top:1px solid var(--line);cursor:pointer}.dupr input{margin-top:4px}
 #gtasks select{min-width:0}
+
+/* ===== Pomodoro ===== */
+.pomo{display:inline-flex;align-items:center;gap:5px;height:36px;padding:0 10px;border-radius:18px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer;font:600 13px/1 var(--ui,system-ui);position:relative;overflow:hidden;flex:0 0 auto;font-variant-numeric:tabular-nums}
+.pomo.idle{width:36px;padding:0;justify-content:center;font-size:16px}
+.pomo::before{content:"";position:absolute;left:0;bottom:0;height:3px;width:var(--pp,0%);background:#e5533d;transition:width 1s linear}
+.pomo.brk::before{background:#3a9d5d}
+.pomo.run{border-color:color-mix(in srgb,#e5533d 55%,var(--line));background:color-mix(in srgb,#e5533d 10%,var(--panel))}
+.pomo.run.brk{border-color:color-mix(in srgb,#3a9d5d 55%,var(--line));background:color-mix(in srgb,#3a9d5d 10%,var(--panel))}
+.pomo .pic{font-size:15px}
+.popup.pomopop{display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:8px;padding:12px 14px;border-radius:16px;overflow:auto;z-index:970}
+.pomopop .pph{display:flex;align-items:center;gap:8px}
+.pomopop .ppt{font:700 46px/1.05 var(--ui,system-ui);text-align:center;font-variant-numeric:tabular-nums;color:#d2452f;margin:4px 0}
+.pomopop.brk .ppt{color:#2f8a50}
+.pomopop .ppctl{justify-content:center;gap:6px}
+.pomopop .pplbl{font-size:11.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-top:4px}
+.pomopop .pppre{display:flex;gap:5px;flex-wrap:wrap}
+.pomopop .ppgrid{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px}.pomopop .ppgrid label{display:flex;flex-direction:column;font-size:12.5px;gap:2px}.pomopop .ppgrid input{width:100%}
+.pomopop .cfgrow{font-size:13px;padding:4px 0}
+@media (max-width:900px){.pomo{height:38px}.pomo:not(.idle){padding:0 8px;font-size:12.5px}.pomo .pic{font-size:14px}}
 </style></head>
 <body><div style="padding:40px;font-family:sans-serif">Carregando a plataforma…</div>
 <script>/**
@@ -1352,6 +1371,7 @@ function shell() {
       <button class="iconbtn" id="sideBtn" title="Recolher / expandir o menu">☰</button>
       <div class="search"><span class="si">🔎</span><input id="gsearch" type="search" placeholder="Buscar materiais, leis, anotações, questões…"></div>
       <div class="spacer"></div>
+      <button class="pomo idle" id="pomoBtn" title="Pomodoro">🍅</button>
       <button class="btn sm pri" id="addBtn" title="Inserir novos conteúdos">＋<span class="lbl"> Adicionar</span></button>
       <span class="chip" id="xpchip" title="Sequência, XP de hoje e nível"></span>
       <button class="iconbtn" id="aiBtn" title="Assistente Gemini: conversar sobre o que está aberto, gerar flashcards e simulados">🤖</button>
@@ -1379,10 +1399,10 @@ function shell() {
   $('#aiBtn').onmousedown = e => e.preventDefault(); $('#aiBtn').onclick = () => { if ($('#aipane')) $('#aipane').remove(); else aiOpen(); };
   $('#addBtn').onclick = addContentDialog;
   $('#gsearch').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.value.trim()) location.hash = '#/busca/' + encodeURIComponent(e.target.value.trim()); });
-  applySettings(); updateTopChips();
+  applySettings(); updateTopChips(); pomoInit();
 }
 function navHTML() { return NAV.filter(n => n === '-' || ['hoje', 'perfil'].includes(n[0]) || !(D.settings.navHide || {})[n[0]]).map(n => n === '-' ? '<div class="sep"></div>' : `<a href="#/${n[0]}" data-r="${n[0]}" title="${n[2]}"><span class="ico">${n[1]}</span><span>${n[2]}</span>${n[0] === 'flashcards' ? '<span class="badge" id="fcdue" style="display:none"></span>' : ''}</a>`).join(''); }
-const TOP_BTNS = [['addBtn', '＋ Adicionar'], ['xpchip', 'XP, sequência e nível'], ['aiBtn', '🤖 Assistente Gemini'], ['webBtn', '🌐 Pesquisa ao lado'], ['splitBtn', '◫ Dividir a tela'], ['ttsBtn', '🔊 Leitor em voz'], ['bellBtn', '🔔 Avisos'], ['darkBtn', '🌙 Modo noturno']];
+const TOP_BTNS = [['pomoBtn', '🍅 Pomodoro'], ['addBtn', '＋ Adicionar'], ['xpchip', 'XP, sequência e nível'], ['aiBtn', '🤖 Assistente Gemini'], ['webBtn', '🌐 Pesquisa ao lado'], ['splitBtn', '◫ Dividir a tela'], ['ttsBtn', '🔊 Leitor em voz'], ['bellBtn', '🔔 Avisos'], ['darkBtn', '🌙 Modo noturno']];
 function applySettings() {
   for (const [id] of TOP_BTNS) { const b = document.getElementById(id); if (b) b.style.display = (D.settings.topHide || {})[id] ? 'none' : ''; }
   document.body.classList.toggle('dark', !!D.settings.dark);
@@ -11436,6 +11456,106 @@ TAB_HELP.mapas = [
   ['Ajustar com a IA', `🤖 Ajustar com IA trabalha no mapa inteiro ou no ramo selecionado (🤖 Aprofundar): aprofundar, simplificar, acrescentar jurisprudência, reorganizar ou qualquer pedido seu. A IA usa o texto de origem guardado neste aparelho. Se não gostar, ↶ desfaz.`],
   ['Ver e exportar', `Zoom com − e ＋, pinça no iPad ou Ctrl+roda no computador; o botão com a porcentagem ajusta à largura. § num item abre o artigo da lei ao lado; 📖 Fonte abre o texto de origem. ⬇ Exportar gera imagem (PNG), PDF, Word (.docx) ou Markdown (.md), sempre com os ramos recolhidos abertos.`]
 ];
+
+/* ===================== Pomodoro (canto superior) ===================== */
+// configuração vai junto com os dados (D.settings.pomo); o relógio em andamento fica só neste aparelho
+const POMO = { st: null, tick: null };
+const POMO_PRESETS = [[25, 5, 15, 4], [50, 10, 20, 3], [45, 15, 30, 3], [90, 20, 30, 2]];
+function pomoCfg() { const d = { study: 25, short: 5, long: 15, every: 4, auto: true, sound: true, notify: true }; const p = D.settings.pomo || (D.settings.pomo = {}); for (const k in d) if (p[k] === undefined) p[k] = d[k]; return p; }
+function pomoLoad() { try { POMO.st = JSON.parse(localStorage.getItem('plat:pomo') || 'null'); } catch { POMO.st = null; } if (!POMO.st) POMO.st = { phase: 'study', n: 1, run: false, end: 0, left: pomoCfg().study * 60 }; }
+function pomoSave() { try { localStorage.setItem('plat:pomo', JSON.stringify(POMO.st)); } catch { } }
+function pomoLog(min) { try { const k = 'plat:pomolog'; const o = JSON.parse(localStorage.getItem(k) || '{}'); const d = today(); o[d] = (o[d] || 0) + min; for (const x of Object.keys(o)) if (x < addDays(d, -60)) delete o[x]; localStorage.setItem(k, JSON.stringify(o)); } catch { } }
+function pomoToday() { try { return JSON.parse(localStorage.getItem('plat:pomolog') || '{}')[today()] || 0; } catch { return 0; } }
+function pomoLen(ph) { const c = pomoCfg(); return (ph === 'study' ? c.study : ph === 'long' ? c.long : c.short) * 60; }
+function pomoLeft() { const s = POMO.st; return Math.max(0, Math.round(s.run ? (s.end - Date.now()) / 1000 : s.left)); }
+function pomoFmt(sec) { const m = Math.floor(sec / 60), s = sec % 60; return (m >= 60 ? Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0') : m) + ':' + String(s).padStart(2, '0'); }
+const POMO_LBL = { study: 'Estudo', short: 'Intervalo', long: 'Intervalo longo' };
+function pomoBeep(kind) {
+  if (!pomoCfg().sound) return;
+  try { const ctx = new (window.AudioContext || window.webkitAudioContext)(); const notes = kind === 'study' ? [660, 880, 990] : [880, 660, 523];
+    notes.forEach((f, i) => { const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sine'; o.frequency.value = f; o.connect(g); g.connect(ctx.destination); const t = ctx.currentTime + i * .28; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.25, t + .03); g.gain.exponentialRampToValueAtTime(.001, t + .26); o.start(t); o.stop(t + .27); });
+    setTimeout(() => ctx.close().catch(() => { }), 1400); } catch { }
+  try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch { }
+}
+function pomoStart() { const s = POMO.st; if (s.run) return; s.run = true; s.end = Date.now() + (s.left || pomoLen(s.phase)) * 1000; pomoSave(); pomoDraw(); }
+function pomoPause() { const s = POMO.st; if (!s.run) return; s.left = pomoLeft(); s.run = false; pomoSave(); pomoDraw(); }
+function pomoReset() { const s = POMO.st; s.run = false; s.phase = 'study'; s.n = 1; s.left = pomoLen('study'); pomoSave(); pomoDraw(); }
+function pomoNext(finished) {
+  const s = POMO.st, c = pomoCfg(); const was = s.phase;
+  if (was === 'study') { if (finished) pomoLog(c.study); s.phase = s.n % c.every === 0 ? 'long' : 'short'; }
+  else { s.phase = 'study'; s.n = was === 'long' ? 1 : s.n + 1; }
+  s.left = pomoLen(s.phase); s.run = false;
+  if (finished) {
+    pomoBeep(s.phase === 'study' ? 'study' : 'break');
+    const msg = was === 'study' ? `🍅 Sessão concluída! Hora do ${s.phase === 'long' ? 'intervalo longo' : 'intervalo'} (${pomoFmt(s.left)}).` : `🍅 Fim do intervalo. Vamos à sessão ${s.n} (${pomoFmt(s.left)}).`;
+    toast(msg, 8000);
+    if (c.notify && 'Notification' in window && Notification.permission === 'granted' && document.hidden) { try { new Notification('Pomodoro', { body: msg.replace('🍅 ', '') }); } catch { } }
+    if (c.auto) { s.run = true; s.end = Date.now() + s.left * 1000; }
+  }
+  pomoSave(); pomoDraw();
+}
+function pomoDraw() {
+  const b = $('#pomoBtn'); if (!b) return; const s = POMO.st; const left = pomoLeft(); const tot = pomoLen(s.phase);
+  const active = s.run || left < tot || s.phase !== 'study' || s.n > 1;
+  b.classList.toggle('run', s.run); b.classList.toggle('brk', s.phase !== 'study'); b.classList.toggle('idle', !active);
+  b.style.setProperty('--pp', (1 - left / tot) * 100 + '%');
+  b.innerHTML = `<span class="pic">${s.phase === 'study' ? '🍅' : '☕'}</span>${active ? `<span class="ptm">${pomoFmt(left)}</span>` : ''}`;
+  b.title = active ? `${POMO_LBL[s.phase]}${s.phase === 'study' ? ' · sessão ' + s.n + ' de ' + pomoCfg().every : ''} · ${s.run ? 'rodando' : 'pausado'} (toque para opções)` : 'Pomodoro: toque para escolher o tempo de estudo e de intervalo';
+  const base = document.title.replace(/^\(\d+:\d\d(?::\d\d)?[^)]*\) /, ''); document.title = s.run ? `(${pomoFmt(left)}${s.phase === 'study' ? '' : ' ☕'}) ${base}` : base;
+  const p = $('#pomoPop'); if (p) pomoPopUpd(p);
+}
+function pomoTick() { const s = POMO.st; if (s.run && Date.now() >= s.end) pomoNext(true); else pomoDraw(); }
+function pomoPopUpd(p) {
+  const s = POMO.st; const c = pomoCfg();
+  $('#ppPh', p).textContent = `${POMO_LBL[s.phase]}${s.phase === 'study' ? ` · sessão ${s.n} de ${c.every}` : ''}`;
+  $('#ppT', p).textContent = pomoFmt(pomoLeft()); $('#ppGo', p).textContent = s.run ? '⏸ Pausar' : (pomoLeft() < pomoLen(s.phase) ? '▶ Continuar' : '▶ Iniciar');
+  const m = pomoToday(); $('#ppDay', p).textContent = m ? `Hoje: ${fmtMin(m)} de estudo concentrado` : '';
+  p.classList.toggle('brk', s.phase !== 'study');
+}
+function pomoOpen(b) {
+  if ($('#pomoPop')) { $('#pomoPop').remove(); return; }
+  closePopups(); const c = pomoCfg();
+  const p = el(`<div class="popup pomopop" id="pomoPop" role="dialog"><div class="pph"><b>🍅 Pomodoro</b><span class="small muted" id="ppPh"></span><span class="spacer"></span><button class="lkpx" data-pc title="Fechar">✕</button></div>
+    <div class="ppt" id="ppT"></div><div class="row ppctl"><button class="btn pri" id="ppGo"></button><button class="btn" id="ppSk" title="Ir para a próxima fase">⏭ Pular</button><button class="btn ghost" id="ppRs" title="Voltar ao início (sessão 1)">↺</button></div>
+    <div class="small muted" id="ppDay" style="text-align:center;min-height:16px"></div>
+    <div class="pplbl">Sessões prontas</div><div class="pppre">${POMO_PRESETS.map(x => `<button class="btn sm ${c.study === x[0] && c.short === x[1] && c.long === x[2] && c.every === x[3] ? 'on' : ''}" data-pp="${x.join(',')}">${x[0]} / ${x[1]}</button>`).join('')}</div>
+    <div class="pplbl">Personalizar (minutos)</div>
+    <div class="ppgrid"><label>Estudo<input type="number" id="ppS" min="1" max="240" value="${c.study}"></label><label>Intervalo<input type="number" id="ppI" min="1" max="60" value="${c.short}"></label><label>Intervalo longo<input type="number" id="ppL" min="1" max="90" value="${c.long}"></label><label>Longo a cada<input type="number" id="ppE" min="1" max="12" value="${c.every}"><span class="small muted">sessões</span></label></div>
+    <label class="cfgrow"><span>Começar a próxima fase sozinho</span><input type="checkbox" class="sw" id="ppA" ${c.auto ? 'checked' : ''}></label>
+    <label class="cfgrow"><span>Som ao terminar</span><input type="checkbox" class="sw" id="ppB" ${c.sound ? 'checked' : ''}></label>
+    <label class="cfgrow"><span>Aviso do sistema (com a página em segundo plano)</span><input type="checkbox" class="sw" id="ppN" ${c.notify ? 'checked' : ''}></label></div>`);
+  document.body.appendChild(p);
+  const r = b.getBoundingClientRect(); const w = Math.min(320, innerWidth - 16); p.style.width = w + 'px'; p.style.left = clamp(r.right - w, 8, innerWidth - w - 8) + 'px'; p.style.top = (r.bottom + 6) + 'px'; p.style.maxHeight = (innerHeight - r.bottom - 16) + 'px';
+  pomoPopUpd(p);
+  const close = () => { p.remove(); document.removeEventListener('pointerdown', out, true); };
+  const out = e => { if (!p.isConnected) return close(); if (!p.contains(e.target) && !b.contains(e.target)) close(); };
+  setTimeout(() => document.addEventListener('pointerdown', out, true), 0);
+  const applyCfg = () => { const s = POMO.st; if (!s.run && pomoLeft() === s.left) s.left = pomoLen(s.phase); pomoSave(); save('settings'); pomoDraw(); };
+  p.onclick = e => {
+    if (e.target.closest('[data-pc]')) return close();
+    if (e.target.closest('#ppGo')) { POMO.st.run ? pomoPause() : pomoStart(); if (pomoCfg().notify && 'Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => { }); return; }
+    if (e.target.closest('#ppSk')) return pomoNext(false);
+    if (e.target.closest('#ppRs')) return pomoReset();
+    const pr = e.target.closest('[data-pp]'); if (pr) { const [a, bb, l, n] = pr.dataset.pp.split(',').map(Number); Object.assign(c, { study: a, short: bb, long: l, every: n }); $('#ppS', p).value = a; $('#ppI', p).value = bb; $('#ppL', p).value = l; $('#ppE', p).value = n; $$('[data-pp]', p).forEach(x => x.classList.toggle('on', x === pr)); const s = POMO.st; if (!s.run) s.left = pomoLen(s.phase); applyCfg(); return; }
+  };
+  p.onchange = e => {
+    const v = (id, lo, hi) => clamp(Math.round(+$(id, p).value || lo), lo, hi);
+    if (e.target.matches('#ppS,#ppI,#ppL,#ppE')) { const s = POMO.st; const wasFull = !s.run && s.left === pomoLen(s.phase); Object.assign(c, { study: v('#ppS', 1, 240), short: v('#ppI', 1, 60), long: v('#ppL', 1, 90), every: v('#ppE', 1, 12) }); if (wasFull) s.left = pomoLen(s.phase); $$('[data-pp]', p).forEach(x => x.classList.toggle('on', x.dataset.pp === [c.study, c.short, c.long, c.every].join(','))); applyCfg(); }
+    if (e.target.id === 'ppA') { c.auto = e.target.checked; save('settings'); }
+    if (e.target.id === 'ppB') { c.sound = e.target.checked; save('settings'); if (c.sound) pomoBeep('study'); }
+    if (e.target.id === 'ppN') { c.notify = e.target.checked; save('settings'); if (c.notify && 'Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => { }); }
+  };
+}
+function pomoInit() {
+  if (typeof PANE !== 'undefined' && PANE) { const b = $('#pomoBtn'); if (b) b.remove(); return; }
+  pomoLoad(); const b = $('#pomoBtn'); if (!b) return;
+  b.onclick = () => pomoOpen(b);
+  // o relógio continua certo mesmo com a página em segundo plano (conta pelo horário de término)
+  if (POMO.st.run && Date.now() >= POMO.st.end) pomoNext(true);
+  clearInterval(POMO.tick); POMO.tick = setInterval(pomoTick, 1000);
+  if (!POMO.vis) { POMO.vis = true; document.addEventListener('visibilitychange', () => { if (!document.hidden) pomoTick(); }); }
+  pomoDraw();
+}
 
 </script>
 </body></html>

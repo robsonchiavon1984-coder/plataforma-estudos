@@ -845,6 +845,26 @@ input.sw:checked{background:var(--acc)}input.sw:checked::after{left:21px}
 .ttshl i{position:absolute;background:rgba(255,200,40,.42);border-radius:3px;mix-blend-mode:multiply}
 .pages.theme-dark .ttshl i{background:rgba(255,200,40,.35);mix-blend-mode:screen}
 .ttsbar [data-k="tap"].on{background:var(--accsoft);color:var(--acc)}
+/* ---- janela flutuante dos vínculos ---- */
+.winbg{position:fixed;inset:0;z-index:940;background:rgba(10,15,5,.32)}
+.winbg[hidden]{display:none!important}
+.winbox{position:absolute;display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:0 18px 60px rgba(0,0,0,.35);overflow:hidden;min-width:340px;min-height:260px}
+.winbox.full{left:8px!important;top:8px!important;right:8px;bottom:8px;width:auto!important;height:auto!important}
+@media (max-width:699px){.winbox.full{left:0!important;top:env(safe-area-inset-top,0px)!important;right:0;bottom:0;border-radius:0}}
+.winbar{display:flex;align-items:center;gap:6px;padding:6px 8px;border-bottom:1px solid var(--line);background:var(--panel2);cursor:move;user-select:none;-webkit-user-select:none;touch-action:none;flex:0 0 auto}
+.winbox.full .winbar{cursor:default}
+.winbar .iconbtn.sm{width:32px;height:32px;flex:0 0 32px;font-size:14px}
+.winbar .iconbtn:disabled{opacity:.35}
+.wintitle{flex:1;min-width:0;font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 4px}
+.winbody{position:relative;flex:1;min-height:0}
+.winbody iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(--bg)}
+.winbox.drag iframe{pointer-events:none}
+.winload{position:absolute;inset:0;display:grid;place-items:center;color:var(--muted);font-size:14px;z-index:1;background:var(--bg)}
+.winload[hidden]{display:none}
+.winrs{position:absolute;right:0;bottom:0;width:22px;height:22px;cursor:nwse-resize;touch-action:none;z-index:2;background:linear-gradient(135deg,transparent 55%,var(--muted) 56%,var(--muted) 62%,transparent 63%,transparent 72%,var(--muted) 73%,var(--muted) 79%,transparent 80%);opacity:.55}
+.winbox.full .winrs{display:none}
+.lkitem .lkt[data-lko]{cursor:pointer}
+.lkitem .lkt[data-lko]:hover .lkl{color:var(--acc);text-decoration:underline;text-underline-offset:2px}
 </style></head>
 <body><div style="padding:40px;font-family:sans-serif">Carregando a plataforma…</div>
 <script>/**
@@ -4177,26 +4197,35 @@ async function gdSettingsDialog() {
    funções (grifar, anotar, ouvir, editar). O quadro pede os arquivos à tela principal (que tem o acesso à
    pasta ou ao Google Drive) e as duas telas trocam entre si cada dado salvo, para nada se perder. */
 const PANE = new URLSearchParams(location.search).get('pane') === '1' && window.parent !== window;
+const PANEWIN = PANE && new URLSearchParams(location.search).get('win') === '1'; // quadro da janela flutuante
 const SPLIT = { frame: null, reqs: new Map(), rid: 1, ready: false, queue: [] };
+// janela flutuante (pop-up) dos vínculos: um segundo quadro, com a mesma conversa da tela dividida
+const WIN = { frame: null, ready: false, queue: [], route: '', hist: [] };
 
 function splitOther() { return PANE ? window.parent : (SPLIT.frame && SPLIT.frame.contentWindow); }
+function peRaw(f, m) { try { f.contentWindow.postMessage(Object.assign({ __pe: 1 }, m), '*'); } catch (e) { console.warn('split', e); } }
+function peTo(end, m) { if (!end || !end.frame) return; if (!end.ready) { if (m.t !== 'ttsstop') end.queue.push(m); return; } peRaw(end.frame, m); }
+function peFrom(e) { return [SPLIT, WIN].find(x => x.frame && e.source === x.frame.contentWindow) || null; }
 function splitPost(m) {
-  const w = splitOther(); if (!w) return;
-  if (!PANE && !SPLIT.ready) { if (m.t !== 'ttsstop') SPLIT.queue.push(m); return; }
-  try { w.postMessage(Object.assign({ __pe: 1 }, m), '*'); } catch (e) { console.warn('split', e); }
+  if (PANE) { try { window.parent.postMessage(Object.assign({ __pe: 1 }, m), '*'); } catch (e) { console.warn('split', e); } return; }
+  peTo(SPLIT, m); peTo(WIN, m); // a tela principal avisa os dois quadros
 }
 function splitAsk(m) { // pedido com resposta (só a tela do quadro pergunta)
   return new Promise((res, rej) => { const id = SPLIT.rid++; SPLIT.reqs.set(id, { res, rej }); splitPost({ ...m, id }); });
 }
 window.addEventListener('message', async e => {
   const m = e.data; if (!m || !m.__pe) return;
-  if (e.source !== splitOther()) return; // só aceita mensagens da outra tela da plataforma
+  // só aceita mensagens da outra tela da plataforma (no principal: de um dos dois quadros)
+  let from = null;
+  if (PANE) { if (e.source !== window.parent) return; } else { from = peFrom(e); if (!from) return; }
+  const other = from === SPLIT ? WIN : from === WIN ? SPLIT : null;
+  const relay = () => { if (other) peTo(other, m); }; // o que um quadro salva chega também ao outro
   if (m.t === 'reply') { const p = SPLIT.reqs.get(m.id); if (!p) return; SPLIT.reqs.delete(m.id); if (m.err) { const er = new Error(m.err); er.notHere = m.notHere; p.rej(er); } else p.res(m.v); return; }
-  if (m.t === 'sec') { if (saveTimers[m.sec]) return; D[m.sec] = m.data; if (m.sec === 'settings') applySettings(); if (m.sec === 'links') { LK.ix = null; LK.refresh(); } if (m.sec === 'catalog' && D.catalog.files?.length) buildCatalog(D.catalog.files); if (m.sec === 'userlaws' && typeof flattenLaws === 'function' && LAWS.tree) flattenLaws(); if (!PANE && m.sec !== 'catalog' && m.sec !== 'meta') { dirtyBackup = true; scheduleBackup(); } if (!PANE) updateTopChips(); return; }
-  if (m.t === 'ann') { if (!saveTimers['ann:' + m.key]) annCache.set(m.key, m.arr); if (!PANE) { dirtyBackup = true; scheduleBackup(); } return; }
-  if (m.t === 'jxrec') { JX.remote(m.ids, m.del); return; }
+  if (m.t === 'sec') { relay(); if (saveTimers[m.sec]) return; D[m.sec] = m.data; if (m.sec === 'settings') applySettings(); if (m.sec === 'links') { LK.ix = null; LK.refresh(); } if (m.sec === 'catalog' && D.catalog.files?.length) buildCatalog(D.catalog.files); if (m.sec === 'userlaws' && typeof flattenLaws === 'function' && LAWS.tree) flattenLaws(); if (!PANE && m.sec !== 'catalog' && m.sec !== 'meta') { dirtyBackup = true; scheduleBackup(); } if (!PANE) updateTopChips(); return; }
+  if (m.t === 'ann') { relay(); if (!saveTimers['ann:' + m.key]) annCache.set(m.key, m.arr); if (!PANE) { dirtyBackup = true; scheduleBackup(); } return; }
+  if (m.t === 'jxrec') { relay(); JX.remote(m.ids, m.del); return; }
   if (m.t === 'dirty') { if (!PANE) { dirtyBackup = true; scheduleBackup(); } return; }
-  if (m.t === 'ttsstop') { if (TTS.playing || TTS.node) TTS.stop(); return; }
+  if (m.t === 'ttsstop') { relay(); if (TTS.playing || TTS.node) TTS.stop(); return; }
   if (PANE) {
     if (m.t === 'go') { if (location.hash !== m.hash) location.hash = m.hash; return; }
     if (m.t === 'back') { splitBack(); return; }
@@ -4204,20 +4233,27 @@ window.addEventListener('message', async e => {
     return;
   }
   // ---- tela principal: atende o quadro ----
-  if (m.t === 'hello') { SPLIT.ready = true; splitPost({ t: 'fs', canWrite: FS.writable(), rootName: FS.rootName, mode: FS.mode }); const q = SPLIT.queue; SPLIT.queue = []; q.forEach(splitPost); splitPost({ t: 'reply', id: m.id, v: { canWrite: FS.writable(), rootName: FS.rootName, mode: FS.mode } }); return; }
+  const reply = (v, err, notHere) => peRaw(from.frame, err ? { t: 'reply', id: m.id, err, notHere: !!notHere } : { t: 'reply', id: m.id, v });
+  if (m.t === 'hello') { from.ready = true; peRaw(from.frame, { t: 'fs', canWrite: FS.writable(), rootName: FS.rootName, mode: FS.mode }); const q = from.queue; from.queue = []; q.forEach(x => peRaw(from.frame, x)); reply({ canWrite: FS.writable(), rootName: FS.rootName, mode: FS.mode }); if (from === WIN) winLoaded(); return; }
+  if (m.t === 'winesc') { if (from === WIN) winClose(); return; }
+  if (m.t === 'win') { winOpen(m.hash); return; }
+  if (m.t === 'route' && from === WIN) { if (WIN.route && WIN.route !== m.hash) { WIN.hist.push(WIN.route); if (WIN.hist.length > 40) WIN.hist.shift(); } WIN.route = m.hash; winBar(); return; }
   if (m.t === 'route') { const s = splitCfg(); if (s.route === '#web') return; if (s.route !== m.hash) { s.route = m.hash; save('settings'); } splitBar(); return; }
-  if (m.t === 'getfile') { try { const f = await FS.getFile(m.path); splitPost({ t: 'reply', id: m.id, v: f }); } catch (er) { splitPost({ t: 'reply', id: m.id, err: er.message, notHere: !!er.notHere }); } return; }
-  if (m.t === 'write') { try { await FS.writeFile(m.path, m.data); splitPost({ t: 'reply', id: m.id, v: true }); } catch (er) { splitPost({ t: 'reply', id: m.id, err: er.message }); } return; }
-  if (m.t === 'open') { splitGo(m.hash); return; }
+  if (m.t === 'getfile') { try { const f = await FS.getFile(m.path); reply(f); } catch (er) { reply(null, er.message, er.notHere); } return; }
+  if (m.t === 'write') { try { await FS.writeFile(m.path, m.data); reply(true); } catch (er) { reply(null, er.message); } return; }
+  if (m.t === 'open') { if (from === WIN) winClose(); splitGo(m.hash); return; }
   if (m.t === 'websearch') { webOpenSide(m.q); return; }
 });
 
 /* ---- quadro (segunda tela) ---- */
+// no quadro da janela flutuante, Esc (sem nada aberto por cima) fecha a janela
+if (PANEWIN) document.addEventListener('keydown', e => { if (e.key !== 'Escape' || e.defaultPrevented) return; if (document.querySelector('.modalbg,.popup,.notepop,.drop.open') || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable) return; splitPost({ t: 'winesc' }); });
 async function paneBoot() {
   document.body.classList.add('pane');
   FS.mode = 'pane'; FS.canWrite = false;
   try { const r = await Promise.race([splitAsk({ t: 'hello' }), new Promise(r => setTimeout(() => r(null), 4000))]); if (r) { FS.canWrite = r.canWrite; FS.rootName = r.rootName; FS.parentMode = r.mode; } } catch { }
-  if (D.catalog.files?.length) { buildCatalog(D.catalog.files); FS.rootName = FS.rootName || D.catalog.root; loadLaws().catch(() => { }); }
+  // o índice das leis chega antes da primeira página: sem ele a lei aparece com o endereço no lugar do nome
+  if (D.catalog.files?.length) { buildCatalog(D.catalog.files); FS.rootName = FS.rootName || D.catalog.root; await Promise.race([loadLaws().catch(() => { }), new Promise(r => setTimeout(r, 4000))]); }
   route();
   window.addEventListener('hashchange', () => splitPost({ t: 'route', hash: location.hash }));
   splitPost({ t: 'route', hash: location.hash });
@@ -4251,13 +4287,13 @@ function splitShow() {
       const f = document.createElement('iframe'); f.id = 'sframe'; f.title = 'Segunda tela'; SPLIT.frame = f; SPLIT.ready = false;
       const base = location.href.split('#')[0]; f.src = base + (base.includes('?') ? '&' : '?') + 'pane=1' + (s.route || '#/leis');
       $('#spane').appendChild(f);
-    } else splitPost({ t: 'go', hash: s.route });
+    } else peTo(SPLIT, { t: 'go', hash: s.route });
   }
   if (SPLIT.frame) SPLIT.frame.hidden = web;
 }
 function splitClose() {
   const s = splitCfg(); s.on = false; save('settings');
-  if (SPLIT.frame) { try { splitPost({ t: 'ttsstop' }); } catch { } }
+  if (SPLIT.frame) { try { peTo(SPLIT, { t: 'ttsstop' }); } catch { } }
   webWinClose(); $('#spane')?.remove(); $('#sdiv')?.remove(); SPLIT.frame = null; SPLIT.ready = false; SPLIT.queue = [];
   splitApply();
 }
@@ -4271,8 +4307,8 @@ function splitSwap() {
 function splitTitle(h) {
   if (h === '#web') return '🌐 Pesquisa na internet';
   h = decodeURIComponent(h || ''); let m;
-  if ((m = h.match(/^#\/lei\/(.+)/))) { const l = LAWS.flat.find(x => x.key === m[1]); return '⚖️ ' + (l ? l.name : 'Lei'); }
-  if ((m = h.match(/^#\/ler\/(.+)/))) return '📄 ' + m[1].split('/').pop();
+  if ((m = h.match(/^#\/lei\/([^?]+)/))) { const l = LAWS.flat.find(x => x.key === m[1]); return '⚖️ ' + (l ? l.name : 'Lei'); }
+  if ((m = h.match(/^#\/ler\/([^?]+)/))) return '📄 ' + m[1].split('/').pop().replace(/\.pdf$/i, '');
   if ((m = h.match(/^#\/nota\/(.+)/))) return '✎ ' + (D.notes[m[1]]?.title || 'Anotação');
   const r = (h.match(/^#\/([^/?]+)/) || [])[1] || 'hoje'; const n = NAV.find(x => x !== '-' && x[0] === r); return n ? n[1] + ' ' + n[2] : h;
 }
@@ -4290,7 +4326,7 @@ function splitBar() {
       <button class="iconbtn sm" data-s="dir" title="Lado a lado / um em cima do outro">⬍</button>
       <button class="iconbtn sm" data-s="close" title="Fechar a segunda tela">✕</button>`;
     b.onclick = e => { const k = e.target.closest('[data-s]')?.dataset.s; if (!k) return; const s = splitCfg();
-      if (k === 'back') { if (s.route === '#web') return splitGo(SPLIT.lastApp || '#/leis'); splitPost({ t: 'back' }); } if (k === 'leis') splitGo('#/leis'); if (k === 'bib') splitGo('#/biblioteca'); if (k === 'web') splitGo('#web'); if (k === 'swap') splitSwap(); if (k === 'close') splitClose();
+      if (k === 'back') { if (s.route === '#web') return splitGo(SPLIT.lastApp || '#/leis'); peTo(SPLIT, { t: 'back' }); } if (k === 'leis') splitGo('#/leis'); if (k === 'bib') splitGo('#/biblioteca'); if (k === 'web') splitGo('#web'); if (k === 'swap') splitSwap(); if (k === 'close') splitClose();
       if (k === 'dir') { s.dir = splitDir() === 'col' ? 'row' : 'col'; save('settings'); splitApply(); splitBar(); } };
     const inp = $('#sfind', b), res = $('#sres', b);
     const show = () => { const q = norm(inp.value.trim()); if (q.length < 2) { res.innerHTML = ''; res.style.display = 'none'; return; }
@@ -4335,7 +4371,83 @@ document.addEventListener('click', e => {
   const b = e.target.closest && e.target.closest('[data-side]'); if (!b) return; e.preventDefault(); e.stopPropagation();
   const h = location.hash; if (PANE) splitPost({ t: 'main', hash: h }); else splitOpen(h); splitLeave();
 }, true);
-window.addEventListener('message', e => { const m = e.data; if (!PANE && m && m.__pe && m.t === 'main' && e.source === splitOther()) location.hash = m.hash; });
+window.addEventListener('message', e => { const m = e.data; if (PANE || !m || !m.__pe || m.t !== 'main') return; const from = peFrom(e); if (!from) return; if (from === WIN) winClose(); location.hash = m.hash; });
+
+/* ===================== Janela flutuante dos vínculos =====================
+   Tocar num vínculo abre o conteúdo (artigo de lei, julgado, PDF, apostila, anotação) numa janela por cima
+   da página, grande, que se arrasta pela barra e se redimensiona pelo canto; fecha no ✕, com Esc ou tocando
+   fora. Dentro dela é a plataforma inteira (grifar, anotar, ouvir), como na tela dividida. */
+function winCfg() { const c = D.settings.win = D.settings.win || {}; if (c.w == null) Object.assign(c, { w: .82, h: .86, x: null, y: null, max: false }); return c; }
+function winOpen(hash) {
+  if (PANE) return splitPost({ t: 'win', hash });
+  let bg = $('#winbg');
+  if (!bg) {
+    document.body.insertAdjacentHTML('beforeend', `<div class="winbg" id="winbg" hidden><div class="winbox" id="winbox" role="dialog" aria-label="Vínculo">
+      <div class="winbar" id="winbar"><button class="iconbtn sm" data-w="back" title="Voltar dentro da janela">⬅</button><span class="wintitle" id="wintitle"></span>
+      <button class="iconbtn sm" data-w="side" title="Levar para a tela dividida, ao lado">◫</button><button class="iconbtn sm" data-w="main" title="Abrir na tela principal">⤢</button>
+      <button class="iconbtn sm" data-w="max" title="Maximizar / restaurar">⛶</button><button class="iconbtn sm" data-w="close" title="Fechar (Esc)">✕</button></div>
+      <div class="winbody" id="winbody"><div class="winload" id="winload">Abrindo…</div></div><div class="winrs" id="winrs" title="Arraste para redimensionar"></div></div></div>`);
+    bg = $('#winbg'); winBind();
+  }
+  clearTimeout(WIN.kill);
+  if (!WIN.frame) {
+    const f = document.createElement('iframe'); f.title = 'Janela do vínculo'; WIN.frame = f; WIN.ready = false; WIN.queue = []; WIN.hist = [];
+    const base = location.href.split('#')[0]; f.src = base + (base.includes('?') ? '&' : '?') + 'pane=1&win=1' + hash;
+    $('#winload').hidden = false; $('#winbody').appendChild(f);
+  } else { if (WIN.route && WIN.route !== hash && !bg.hidden) WIN.hist.push(WIN.route); if (bg.hidden) WIN.hist = []; peTo(WIN, { t: 'go', hash }); }
+  WIN.route = hash; bg.hidden = false; document.body.classList.add('winopen');
+  winPlace(); winBar();
+}
+function winLoaded() { const l = $('#winload'); if (l) l.hidden = true; }
+function winClose() {
+  const bg = $('#winbg'); if (!bg || bg.hidden) return;
+  bg.hidden = true; document.body.classList.remove('winopen');
+  if (WIN.frame && WIN.ready) peRaw(WIN.frame, { t: 'ttsstop' });
+  // o quadro fica guardado alguns minutos (reabrir é instantâneo); depois é descartado para poupar memória
+  clearTimeout(WIN.kill); WIN.kill = setTimeout(() => { if (bg.hidden && WIN.frame) { WIN.frame.remove(); WIN.frame = null; WIN.ready = false; WIN.queue = []; } }, 5 * 60000);
+}
+function winBar() { const t = $('#wintitle'); if (!t) return; const h = decodeURIComponent(WIN.route || ''); const j = h.match(/^#\/juris\?id=(.+)$/);
+  t.textContent = j && typeof JX !== 'undefined' ? '🗂 ' + (JX.labelOf(j[1]) || 'Julgado') : splitTitle(WIN.route) + winSub(WIN.route); t.title = t.textContent; const b = $('#winbar [data-w="back"]'); if (b) b.disabled = !WIN.hist.length; }
+function winSub(h) { h = decodeURIComponent(h || ''); let m; if ((m = h.match(/[?&]art=([^&]+)/))) return ', art. ' + m[1]; if ((m = h.match(/[?&]p=(\d+)/))) return ', p. ' + m[1]; return ''; }
+function winSmall() { return innerWidth < 700; }
+function winPlace() {
+  const box = $('#winbox'); if (!box) return; const c = winCfg(); const W = innerWidth, H = innerHeight;
+  box.classList.toggle('full', winSmall() || !!c.max);
+  if (winSmall() || c.max) { box.style.cssText = ''; return; }
+  const w = clamp(Math.round(c.w * W), 340, W - 16), h = clamp(Math.round(c.h * H), 260, H - 16);
+  const x = c.x == null ? (W - w) / 2 : clamp(c.x * W, 8 - w + 120, W - 120), y = c.y == null ? (H - h) / 2 : clamp(c.y * H, 8, H - 60);
+  box.style.cssText = `left:${Math.round(x)}px;top:${Math.round(y)}px;width:${w}px;height:${h}px`;
+}
+function winBind() {
+  const bg = $('#winbg'), box = $('#winbox'), bar = $('#winbar');
+  bg.addEventListener('pointerdown', e => { if (e.target === bg) winClose(); });
+  bar.addEventListener('click', e => {
+    const k = e.target.closest('[data-w]')?.dataset.w; if (!k) return; const c = winCfg();
+    if (k === 'close') winClose();
+    if (k === 'max') { c.max = !c.max; save('settings'); winPlace(); }
+    if (k === 'back' && WIN.hist.length) { const h = WIN.hist.pop(); WIN.route = h; peTo(WIN, { t: 'go', hash: h }); winBar(); }
+    if (k === 'main') { const h = WIN.route; winClose(); location.hash = h; }
+    if (k === 'side') { const h = WIN.route; winClose(); splitGo(h); }
+  });
+  bar.addEventListener('dblclick', e => { if (e.target.closest('[data-w]')) return; const c = winCfg(); c.max = !c.max; save('settings'); winPlace(); });
+  // arrastar pela barra e redimensionar pelo canto (no computador e no iPad em tela larga)
+  const drag = (e, kind) => {
+    if (winSmall() || winCfg().max) return; if (kind === 'move' && e.target.closest('[data-w]')) return;
+    e.preventDefault(); const r = box.getBoundingClientRect(), x0 = e.clientX, y0 = e.clientY; box.classList.add('drag');
+    const tgt = e.currentTarget; try { tgt.setPointerCapture(e.pointerId); } catch { }
+    const mv = ev => { const dx = ev.clientX - x0, dy = ev.clientY - y0;
+      if (kind === 'move') { box.style.left = clamp(r.left + dx, 8 - r.width + 120, innerWidth - 120) + 'px'; box.style.top = clamp(r.top + dy, 8, innerHeight - 60) + 'px'; }
+      else { box.style.width = clamp(r.width + dx, 340, innerWidth - r.left - 8) + 'px'; box.style.height = clamp(r.height + dy, 260, innerHeight - r.top - 8) + 'px'; } };
+    const up = () => { tgt.removeEventListener('pointermove', mv); tgt.removeEventListener('pointerup', up); tgt.removeEventListener('pointercancel', up); box.classList.remove('drag');
+      const b = box.getBoundingClientRect(), c = winCfg(); c.x = b.left / innerWidth; c.y = b.top / innerHeight; c.w = b.width / innerWidth; c.h = b.height / innerHeight; save('settings'); };
+    tgt.addEventListener('pointermove', mv); tgt.addEventListener('pointerup', up); tgt.addEventListener('pointercancel', up);
+  };
+  bar.addEventListener('pointerdown', e => drag(e, 'move'));
+  $('#winrs').addEventListener('pointerdown', e => drag(e, 'size'));
+  window.addEventListener('resize', debounce(() => { if (!bg.hidden) winPlace(); }, 150));
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !bg.hidden && !document.querySelector('.modalbg,.popup')) { e.preventDefault(); winClose(); } });
+  window.addEventListener('hashchange', () => { if (!bg.hidden) winClose(); }); // trocar de página na tela principal fecha a janela
+}
 
 /* ===================== Pesquisa na internet ao lado =====================
    O Google e a maioria dos sites (Jusbrasil, STF, STJ…) proíbem ser exibidos dentro de outra página.
@@ -7539,8 +7651,10 @@ const LK = {
     if (ep.t === 'jur') return '#/juris?id=' + encodeURIComponent(ep.id);
     return '#/hoje';
   },
+  // side: true = tela dividida; 'win' = janela flutuante por cima da página; nada = nesta tela
   open(ep, side) {
     const h = LK.hash(ep);
+    if (side === 'win') return winOpen(h);
     if (side) { if (PANE) { splitPost({ t: 'main', hash: h }); } else splitOpen(h); }
     else if (location.hash === h) route(); else location.hash = h;
   },
@@ -7621,7 +7735,7 @@ const LK = {
   sortList(list) { const o = { lei: 1, jur: 2, pdf: 3, doc: 4, nota: 5 }; return list.slice().sort((a, b) => ((a.lk.auto ? 1 : 0) - (b.lk.auto ? 1 : 0)) || ((o[a.other.t] || 9) - (o[b.other.t] || 9)) || LK.label(a.other, true).localeCompare(LK.label(b.other, true), 'pt', { numeric: true })); },
   grp(t) { return t === 'nota' ? 'doc' : t; },
   itemsHTML(list, lim) {
-    return list.slice(0, lim).map(x => `<div class="lkitem" data-lk="${x.lk.id}"><div class="lkt"><div>${esc(LK.label(x.other))}</div>${x.lk.note ? `<div class="lkn">${esc(x.lk.note)}</div>` : ''}</div><div class="lka"><button class="btn sm" data-lko="here" title="Abrir aqui">Abrir</button><button class="btn sm" data-lko="side" title="Abrir na tela dividida, ao lado">◫ Ao lado</button><button class="lkdel" data-lko="del" title="Apagar o vínculo">✕</button></div></div>`).join('')
+    return list.slice(0, lim).map(x => `<div class="lkitem" data-lk="${x.lk.id}"><div class="lkt" data-lko="win" title="Abrir numa janela por cima desta página"><div class="lkl">${esc(LK.label(x.other))}</div>${x.lk.note ? `<div class="lkn">${esc(x.lk.note)}</div>` : ''}</div><div class="lka"><button class="btn sm pri" data-lko="win" title="Abrir numa janela por cima desta página (fecha com Esc ou tocando fora)">⧉ Janela</button><button class="btn sm" data-lko="here" title="Ir para lá (sai desta página)">Abrir</button><button class="btn sm" data-lko="side" title="Abrir na tela dividida, ao lado">◫ Ao lado</button><button class="lkdel" data-lko="del" title="Apagar o vínculo">✕</button></div></div>`).join('')
       + (list.length > lim ? `<button class="btn sm" data-lkmore="1" style="width:100%;margin-top:4px">Mostrar mais (${list.length - lim})</button>` : '');
   },
   listHTML(list) {
@@ -7642,7 +7756,7 @@ const LK = {
       const b = e.target.closest('[data-lko]'); if (!b) return; e.stopPropagation();
       const row = b.closest('[data-lk]'); const x = list.find(y => y.lk.id === row.dataset.lk); if (!x) return;
       if (b.dataset.lko === 'del') { if (await confirmBox('Apagar este vínculo?', 'Apagar', true)) { LK.del(x.lk.id); after && after(); } return; }
-      closePopups(); LK.open(x.other, b.dataset.lko === 'side');
+      closePopups(); LK.open(x.other, b.dataset.lko === 'side' ? true : b.dataset.lko === 'win' ? 'win' : false);
     });
   },
   // painel dentro de um contêiner (também no Shadow DOM da base de julgados)
@@ -10642,7 +10756,7 @@ const TAB_HELP = {
     ['Ler, grifar e editar', `Selecione o texto para grifar ou colorir. A barra traz edição do texto, estilos, cores, marca-texto, listas, comentário no trecho, tabela, localizar e substituir, troca de cores de todo o texto e versões salvas. O texto editado fica guardado e pode ser restaurado.`],
     ['Sumário e artigos lidos', `O sumário ao lado lista títulos, capítulos e artigos. Marque a caixa do artigo para registrá-lo como lido: isso alimenta o progresso da lei e as missões. Os cronogramas de lei seca marcam sozinhos os artigos que você cumpre.`],
     ['Texto revogado', `O texto riscado (revogado) pode ser ocultado pelo botão da barra ou por esta engrenagem.`],
-    ['Vínculos', `🔗 na margem mostra o que está ligado ao artigo: julgados da base, páginas de PDF, outras leis (remissões) e apostilas. Os automáticos vêm das citações explícitas; os manuais você cria selecionando o trecho e tocando em “🔗 Vincular”.`],
+    ['Vínculos', `🔗 na margem mostra o que está ligado ao artigo: julgados da base, páginas de PDF, outras leis (remissões) e apostilas. Os automáticos vêm das citações explícitas; os manuais você cria selecionando o trecho e tocando em “🔗 Vincular”. Toque no vínculo (ou em ⧉ Janela) para ver o conteúdo numa janela grande por cima da página, sem sair dela: arraste pela barra, redimensione pelo canto, ⛶ maximiza, ⬅ volta, ◫ leva para a tela dividida, ⤢ abre na tela principal; fecha no ✕, com Esc ou tocando fora. “Abrir” sai da página e vai para o vínculo.`],
     ['Estudar com outras ferramentas', `Na seleção você também cria um flashcard ou uma questão. 🔊 lê a lei em voz alta, realçando a frase lida, e pode pular o que está entre parênteses; com a leitura ligada, toque em qualquer parágrafo para começar dali. ◫ abre a lei ao lado de um PDF.`]
   ],
   juris: [
@@ -11079,15 +11193,15 @@ function mmEditor(v, id) {
     if (a === 'paste' && MM.clip) { snap(); const c = mmClone(MM.clip); n.ch.push(c); n.c = false; MM.sel = c.id; return changed(); }
     if (a === 'fold') { n.c = !n.c; return changed(); }
     if (a === 'del') { if (n.ch.length && !(await confirmBox(`Apagar “${mmPlain(n.t).slice(0, 60)}” e os ${mmCountN(n) - 1} itens abaixo?`, 'Apagar', true))) return; snap(); arr.splice(i, 1); MM.sel = f.p ? f.p.id : null; return changed(); }
-    if (a === 'art') return splitHere('#/lei/' + encodeURIComponent(m.src.key) + '?art=' + encodeURIComponent(n.a));
+    if (a === 'art') return winOpen('#/lei/' + encodeURIComponent(m.src.key) + '?art=' + encodeURIComponent(n.a));
     if (a === 'jur') return mmJurSearch(n);
     if (a === 'deep') return mmAiAdjust(m, n, { snap, changed });
   };
   $('#mmTools', v).onclick = e => { const b = e.target.closest('[data-t]'); if (b) act(b.dataset.t); };
   cv.onclick = e => {
     const tg = e.target.closest('[data-tog]'); if (tg) { const f = mmFind(m, tg.dataset.tog); if (f) { f.n.c = !f.n.c; changed(); } return; }
-    const ar = e.target.closest('[data-art]'); if (ar && m.src?.key) { const f = mmFind(m, ar.dataset.art); if (f) splitHere('#/lei/' + encodeURIComponent(m.src.key) + '?art=' + encodeURIComponent(f.n.a)); return; }
-    const jk = e.target.closest('[data-jok]'); if (jk) { const f = mmFind(m, jk.dataset.jok); if (f && f.n.ok) LK.open({ t: 'jur', id: f.n.ok }, true); return; }
+    const ar = e.target.closest('[data-art]'); if (ar && m.src?.key) { const f = mmFind(m, ar.dataset.art); if (f) winOpen('#/lei/' + encodeURIComponent(m.src.key) + '?art=' + encodeURIComponent(f.n.a)); return; }
+    const jk = e.target.closest('[data-jok]'); if (jk) { const f = mmFind(m, jk.dataset.jok); if (f && f.n.ok) LK.open({ t: 'jur', id: f.n.ok }, 'win'); return; }
     const g = e.target.closest('[data-n]'); MM.sel = g ? g.dataset.n : null; draw();
   };
   cv.ondblclick = e => { const g = e.target.closest('[data-n]'); if (g) { MM.sel = g.dataset.n; act('edit'); } };
@@ -11155,7 +11269,7 @@ async function mmJurSearch(n) {
   const id = mmJurId(n.t); const q = id || mmPlain(n.t).slice(0, 80);
   try { const r = await JX.search(q, 8); if (!r.length) return toast('Nada encontrado na base de julgados para: ' + q, 4500);
     let pick = null; await modal(`<h3 style="margin-top:0">⚖ Na base de julgados</h3><p class="small muted">Busca: ${esc(q)}</p>${r.map(x => `<div class="row lhit"><span style="flex:1" class="small">${esc(x.label)}</span><button class="btn sm" data-o="${esc(x.id)}">Abrir</button><button class="btn sm pri" data-k="${esc(x.id)}">É este ✓</button></div>`).join('')}<div class="acts"><button class="btn" data-close="null">Fechar</button></div>`,
-      { onOpen(box, close) { box.onclick = e => { const o = e.target.closest('[data-o]'), k = e.target.closest('[data-k]'); if (o) LK.open({ t: 'jur', id: o.dataset.o }, true); if (k) { pick = k.dataset.k; close('ok'); } }; } });
+      { onOpen(box, close) { box.onclick = e => { const o = e.target.closest('[data-o]'), k = e.target.closest('[data-k]'); if (o) LK.open({ t: 'jur', id: o.dataset.o }, 'win'); if (k) { pick = k.dataset.k; close('ok'); } }; } });
     if (pick) { n.ok = pick; n.v = undefined; const m = mmData().list[MM.cur]; if (m) { m.updated = Date.now(); save('mindmaps'); } route(); }
   } catch (e) { toast('Base de julgados indisponível: ' + e.message, 5000); }
 }

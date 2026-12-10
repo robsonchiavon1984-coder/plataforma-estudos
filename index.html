@@ -957,7 +957,7 @@ function modal(html, { wide = false, onOpen } = {}) {
   return new Promise(resolve => {
     const bg = el(`<div class="modalbg"><div class="modal" style="${wide ? 'max-width:1000px' : ''}">${html}</div></div>`);
     const close = v => { bg.remove(); document.removeEventListener('keydown', kd); resolve(v); };
-    const kd = e => { if (e.key === 'Escape') close(null); };
+    const kd = e => { if (e.key === 'Escape' && [...document.querySelectorAll('.modalbg')].pop() === bg) { e.stopImmediatePropagation(); close(null); } }; // Esc fecha só a janela de cima
     document.addEventListener('keydown', kd);
     bg.addEventListener('mousedown', e => { if (e.target === bg) close(null); });
     bg.addEventListener('click', e => { const b = e.target.closest('[data-close]'); if (b) close(b.dataset.close === 'null' ? null : b.dataset.close); });
@@ -968,7 +968,7 @@ function modal(html, { wide = false, onOpen } = {}) {
   });
 }
 function confirmBox(msg, ok = 'Confirmar', danger = false) {
-  return modal(`<h3>Confirmação</h3><p>${msg}</p><div class="acts"><button class="btn" data-close="null">Cancelar</button><button class="btn ${danger ? 'danger' : 'pri'}" data-close="ok">${esc(ok)}</button></div>`).then(v => v === 'ok');
+  return modal(`<h3>Confirmação</h3><p style="white-space:pre-line">${esc(msg)}</p><div class="acts"><button class="btn" data-close="null">Cancelar</button><button class="btn ${danger ? 'danger' : 'pri'}" data-close="ok">${esc(ok)}</button></div>`).then(v => v === 'ok');
 }
 function promptBox(title, value = '', { multiline = false, label = '', placeholder = '' } = {}) {
   return new Promise(resolve => {
@@ -1040,8 +1040,12 @@ function save(sec) {
   if (sec !== 'catalog' && sec !== 'meta') { dirtyBackup = true; scheduleBackup(); }
   if ((sec === 'crono' || sec === 'agenda') && typeof gcSchedule === 'function' && !PANE) gcSchedule();
 }
-async function flushSaves() { for (const s of SECTIONS) { if (saveTimers[s]) { clearTimeout(saveTimers[s]); saveTimers[s] = null; await DB.put('kv', 'sec:' + s, secOut(s)); } } }
-window.addEventListener('beforeunload', () => { for (const s of SECTIONS) if (saveTimers[s]) { DB.put('kv', 'sec:' + s, secOut(s)); } });
+// grava já o que está esperando (seções e marcações), antes de um backup ou de a página ser fechada
+async function flushSaves() {
+  for (const s of SECTIONS) { if (saveTimers[s]) { clearTimeout(saveTimers[s]); saveTimers[s] = null; await DB.put('kv', 'sec:' + s, secOut(s)); } }
+  for (const k of Object.keys(saveTimers)) if (k.startsWith('ann:') && saveTimers[k]) { clearTimeout(saveTimers[k]); saveTimers[k] = null; const key = k.slice(4); await DB.put('kv', k, annCache.get(key) || []); }
+}
+window.addEventListener('beforeunload', () => { for (const s of SECTIONS) if (saveTimers[s]) { DB.put('kv', 'sec:' + s, secOut(s)); } for (const k of Object.keys(saveTimers)) if (k.startsWith('ann:') && saveTimers[k]) DB.put('kv', k, annCache.get(k.slice(4)) || []); });
 
 /* Anotações por documento */
 const annCache = new Map();
@@ -1353,11 +1357,24 @@ async function importAll(obj) {
   if (typeof LK !== 'undefined') LK.ix = null;
   D.settings.lastBackupSeen = obj.savedAt; await DB.put('kv', 'sec:settings', D.settings);
 }
+// um backup por vez: o automático, o do minuto, o de quando a aba some e o do botão não gravam juntos
+let BACKUP_RUN = null, BACKUP_WARNED = false;
 async function doBackup(force = false) {
   if (PANE) { splitPost({ t: 'dirty' }); return false; }
+  while (BACKUP_RUN) await BACKUP_RUN.catch(() => { });
   if (!FS.writable() || (!D.settings.autoBackup && !force)) return false;
   if (!dirtyBackup && !force) return false;
   dirtyBackup = false;
+  BACKUP_RUN = doBackup0();
+  try { const r = await BACKUP_RUN; BACKUP_WARNED = false; return r; }
+  catch (e) {
+    dirtyBackup = true; // a mudança continua pendente e vai na próxima tentativa
+    if (!force && !BACKUP_WARNED) { BACKUP_WARNED = true; toast('Não consegui salvar seus dados na pasta (' + (e.message || e) + '). Vou tentar de novo a cada minuto.', 7000); }
+    throw e;
+  } finally { BACKUP_RUN = null; }
+}
+async function doBackup0() {
+  await flushSaves(); // marcações feitas há menos de meio segundo também entram
   const data = await exportAll(false);
   await FS.writeFile(INTERNAL + '/meus_dados.json', new Blob([JSON.stringify(data)], { type: 'application/json' }));
   // documentos editados (arquivos separados)
@@ -1660,7 +1677,7 @@ function renderPickFile(v, f) {
   <p class="small muted" style="margin-top:12px">No computador, conecte a pasta inteira em <a href="#/conectar">Conectar a pasta</a>.</p></div>`;
   $('#pickone').onchange = async e => {
     const file = e.target.files[0]; if (!file) return;
-    if (file.name !== f.path.split('/').pop() && !await confirmBox(`Você escolheu “${esc(file.name)}”, mas o material é “${esc(f.path.split('/').pop())}”. Usar mesmo assim?`, 'Usar este arquivo')) return;
+    if (file.name !== f.path.split('/').pop() && !await confirmBox(`Você escolheu “${file.name}”, mas o material é “${f.path.split('/').pop()}”. Usar mesmo assim?`, 'Usar este arquivo')) return;
     FS.pieces.set(f.path, file);
     if ($('#keepone').checked) { try { await DB.put('files', f.path, { blob: file, mtime: Date.now(), name: file.name }); } catch (er) { toast('Sem espaço para guardar a cópia: ' + er.message); } }
     route();
@@ -1964,7 +1981,8 @@ function bindPdfEvents(v, pe) {
   $('#pgin').onchange = e => goPage(+e.target.value);
   const onScroll = debounce(() => { const mid = pe.scrollTop + pe.clientHeight / 3; let n = 1; for (let i = 1; i < P.pages.length; i++) { if (P.pages[i].offsetTop <= mid) n = i; else break; } P.cur = n; const pi = $('#pgin'); if (pi && document.activeElement !== pi) pi.value = n; const pr = prog(P.key); pr.page = n; pr.lastTs = Date.now(); save('progress'); }, 150);
   pe.addEventListener('scroll', onScroll);
-  window.addEventListener('resize', debounce(() => { if (P.fit && P.doc) { const c = P.cur; P.scale = fitScale(); rerenderAll(); goPage(c, false); } }, 300));
+  // uma escuta só para a vida toda da página (antes, cada PDF aberto somava mais uma e girar o iPad redesenhava o PDF várias vezes)
+  if (!P.resizeOn) { P.resizeOn = true; window.addEventListener('resize', debounce(() => { if (P.fit && P.doc && $('#pages')) { const c = P.cur; P.scale = fitScale(); rerenderAll(); goPage(c, false); } }, 300)); }
   pe.addEventListener('pointerdown', pdfPointerDown);
   pe.addEventListener('pointermove', pdfPointerMove);
   pe.addEventListener('pointerup', pdfPointerUp); pe.addEventListener('pointercancel', pdfPointerUp);
@@ -2706,21 +2724,37 @@ function ttsSkipRes() {
 }
 function ttsSkipApply(s) { const res = ttsSkipRes(); if (!res.length || !s) return s; let o = s; for (const re of res) o = o.replace(re, ' '); return o === s ? s : o.replace(/\(\s*\)/g, ' ').replace(/\s+([,.;:!?])/g, '$1').replace(/\s{2,}/g, ' ').trim(); }
 function ttsText(it) { return ttsSkipApply(ttsText0(it)); }
+// o parêntese aberto em TTS.q[xi].s[k] fecha nos próximos ~1.500 caracteres (no mesmo item ou nos seguintes)?
+function ttsParenCloses(xi, k) {
+  let d = 0, n = 0;
+  for (let i = xi; i < TTS.q.length; i++) {
+    const s = TTS.q[i].s || ''; for (let j = i === xi ? k : 0; j < s.length; j++) { if (++n > 1500) return false; if (s[j] === '(') d++; else if (s[j] === ')') { d--; if (!d) return true; } }
+  }
+  return false;
+}
 function ttsText0(it) {
   if (!D.settings.tts.skipParen) return it.s;
   if (it.say === undefined) {
     let d = TTS.pd || 0, inside = TTS.pdLen || 0;
-    for (const x of TTS.q) {
-      if (x.say !== undefined) continue;
-      let o = '';
-      for (const ch of x.s) {
+    TTS.q.forEach((x, xi) => {
+      if (x.say !== undefined) return;
+      let o = ''; const t = x.s;
+      for (let k = 0; k < t.length; k++) {
+        const ch = t[k];
+        if (ch === '(' && d === 0) {
+          // "(A)", "(b)", "(II)", "(1)": letra de alternativa ou numeração de item — é lida normalmente
+          const en = /^\((?:[A-Za-z]|[IVXLCDMivxlcdm]{1,6}|\d{1,3})\)/.exec(t.slice(k, k + 10));
+          if (en) { o += en[0]; k += en[0].length - 1; continue; }
+          // parêntese que não fecha nos próximos ~1.500 caracteres: é lido, para não calar o resto do texto
+          if (!ttsParenCloses(xi, k)) { o += ch; continue; }
+        }
         if (ch === '(') { d++; continue; }
         if (ch === ')' && d > 0) { d--; if (!d) inside = 0; continue; }
-        if (d > 0) { if (++inside > 1500) { d = 0; inside = 0; } continue; } // parêntese que nunca fecha: volta a ler
+        if (d > 0) { if (++inside > 1500) { d = 0; inside = 0; } continue; } // segurança: volta a ler
         o += ch;
       }
       x.say = o.replace(/\s+([,.;:!?])/g, '$1').replace(/\s{2,}/g, ' ').trim();
-    }
+    });
     TTS.pd = d; TTS.pdLen = inside;
     if (it.say === undefined) it.say = it.s;
   }
@@ -2808,7 +2842,8 @@ const TTS = {
   goto(k) { if (!TTS.q.length) return; if (FABER.ctx) FABER.ctx.resume(); TTS.i = clamp(k, 0, TTS.q.length - 1); TTS.playing = true; TTS.paused = false; TTS.remember(); TTS.speakCur(); },
   highlight(it) {
     if (it && it.page && P.doc && $('#pages')) { if (P.cur !== it.page && typeof goPage === 'function') goPage(it.page); const g = TTS.gen; if (!pdfPaintHL(it)) setTimeout(() => { if (g === TTS.gen && TTS.q[TTS.i] === it) pdfPaintHL(it); }, 900); return; }
-    if (!CSS.highlights) return; CSS.highlights.delete('tts');
+    if (!CSS.highlights) { ttsPaintBoxes(it); return; } // iPadOS antigo (antes do 17.2): sem a API de realce, desenha caixas por cima
+    CSS.highlights.delete('tts');
     if (it.range) { try { CSS.highlights.set('tts', new Highlight(it.range)); const r = it.range.getBoundingClientRect(); const sc = it.range.startContainer.parentElement?.closest('.docwrap,.view'); if (r.top < 80 || r.bottom > innerHeight - 110) it.range.startContainer.parentElement?.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch { } }
     if (it.page && typeof goPage === 'function' && P.doc && P.cur !== it.page) goPage(it.page);
   },
@@ -2894,6 +2929,18 @@ function pdfLocate(pg, items) {
 function pdfItemRange(it) {
   const X = pdfLocate(it.page, TTS.q); if (!X || it.c0 === undefined || it._tl !== X.tl) return null;
   try { return rangeFromOffsets(X.idx, X.map[it.c0], X.map[Math.max(it.c0, it.c1 - 1)] + 1); } catch { return null; }
+}
+// realce por caixas sobre o texto de leis e documentos (só quando o navegador não tem CSS.highlights)
+function ttsPaintBoxes(it) {
+  $$('.ttshl').forEach(x => x.remove()); if (!it || !it.range) return;
+  try {
+    const host = it.range.startContainer.parentElement?.closest('.paper') || it.range.startContainer.parentElement?.closest('.docwrap,.view'); if (!host) return;
+    if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
+    const hr = host.getBoundingClientRect(); const box = el('<div class="ttshl"></div>');
+    for (const q of it.range.getClientRects()) { if (q.width < 1 || q.height < 1) continue; const b = document.createElement('i'); b.style.cssText = `left:${q.left - hr.left + host.scrollLeft - 1}px;top:${q.top - hr.top + host.scrollTop - 1}px;width:${q.width + 2}px;height:${q.height + 2}px`; box.appendChild(b); }
+    host.appendChild(box);
+    const r = it.range.getBoundingClientRect(); if (r.top < 80 || r.bottom > innerHeight - 110) it.range.startContainer.parentElement?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  } catch { }
 }
 function pdfPaintHL(it) {
   $$('.ttshl').forEach(x => x.remove()); if (!it || !it.page) return false;
@@ -3246,7 +3293,7 @@ function fcPastas(body) {
   $('#dexp').onclick = () => { const rows = [['pasta', 'tipo', 'frente', 'verso', 'resposta_vf', 'explicacao']].concat(Object.values(D.cards).map(c => [c.deck, c.type, c.front, c.back || '', c.type === 'vf' ? (c.answer ? 'V' : 'F') : '', c.expl || ''])); download(new Blob(['﻿' + rows.map(r => r.map(x => '"' + String(x).replace(/"/g, '""') + '"').join(';')).join('\n')], { type: 'text/csv' }), 'flashcards.csv'); };
   body.onclick = async e => {
     const rn = e.target.closest('[data-rn]'); if (rn) { const o = rn.dataset.rn; const n = await promptBox('Novo nome', o); if (n && n !== o) { for (const c of Object.values(D.cards)) if (c.deck === o) c.deck = n; if (D.decks[o]) { D.decks[n] = D.decks[o]; delete D.decks[o]; } save('cards'); save('decks'); route(); } }
-    const dl = e.target.closest('[data-dl]'); if (dl) { const o = dl.dataset.dl; const n = Object.values(D.cards).filter(c => c.deck === o).length; if (await confirmBox(`Excluir a pasta "${esc(o)}" e seus ${n} cards?`, 'Excluir', true)) { for (const c of Object.values(D.cards)) if (c.deck === o) delete D.cards[c.id]; delete D.decks[o]; save('cards'); save('decks'); route(); } }
+    const dl = e.target.closest('[data-dl]'); if (dl) { const o = dl.dataset.dl; const n = Object.values(D.cards).filter(c => c.deck === o).length; if (await confirmBox(`Excluir a pasta "${o}" e seus ${n} cards?`, 'Excluir', true)) { for (const c of Object.values(D.cards)) if (c.deck === o) delete D.cards[c.id]; delete D.decks[o]; save('cards'); save('decks'); route(); } }
     const ls = e.target.closest('[data-ls]'); if (ls) { const d = ls.dataset.ls; $('#dcards').innerHTML = `<h3>${esc(d)}</h3><div class="card">${Object.values(D.cards).filter(c => c.deck === d).map(c => `<div class="row" style="border-bottom:1px solid var(--line);padding:6px 0"><span class="tag ${c.type === 'vf' ? 'blue' : ''}">${c.type === 'vf' ? 'V/F' : 'F/V'}</span><span style="flex:1" class="small">${esc(c.front.slice(0, 160))}</span><span class="small muted">próx.: ${c.due ? fmtD(c.due) : 'novo'}</span><button class="btn sm" data-ec="${c.id}">✎</button><button class="btn sm danger" data-xc="${c.id}">🗑</button></div>`).join('')}</div>`; }
     const ec = e.target.closest('[data-ec]'); if (ec) newCardDialog(D.cards[ec.dataset.ec]);
     const xc = e.target.closest('[data-xc]'); if (xc) { delete D.cards[xc.dataset.xc]; save('cards'); xc.closest('.row').remove(); }
@@ -4142,13 +4189,27 @@ async function gdGetFile(path) {
     return new File([blob], path.split('/').pop(), { lastModified: m.mtime, type: blob.type });
   } finally { st && st.remove(); }
 }
+// Duas gravações ao mesmo tempo não podem criar a mesma pasta ou o mesmo arquivo duas vezes no Drive
+// (o Drive aceita nomes repetidos): a pasta em criação fica guardada como promessa, e as gravações de um
+// mesmo arquivo entram numa fila.
 async function gdEnsureDir(dirPath) {
   if (GD.dirs.has(dirPath)) return GD.dirs.get(dirPath);
-  const parts = dirPath.split('/'); const parentPath = parts.slice(0, -1).join('/'); const parent = await gdEnsureDir(parentPath);
-  const r = await gdFetch(`${GDAPI}/files?supportsAllDrives=true&fields=id`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: parts[parts.length - 1], mimeType: 'application/vnd.google-apps.folder', parents: [parent] }) });
-  const id = (await r.json()).id; GD.dirs.set(dirPath, id); return id;
+  const job = (async () => {
+    const parts = dirPath.split('/'); const parentPath = parts.slice(0, -1).join('/'); const parent = await gdEnsureDir(parentPath);
+    const r = await gdFetch(`${GDAPI}/files?supportsAllDrives=true&fields=id`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: parts[parts.length - 1], mimeType: 'application/vnd.google-apps.folder', parents: [parent] }) });
+    return (await r.json()).id;
+  })();
+  GD.dirs.set(dirPath, job);
+  try { const id = await job; GD.dirs.set(dirPath, id); return id; } catch (e) { if (GD.dirs.get(dirPath) === job) GD.dirs.delete(dirPath); throw e; }
 }
-async function gdWriteFile(path, data) {
+function gdWriteFile(path, data) {
+  GD.wq = GD.wq || new Map();
+  const run = (GD.wq.get(path) || Promise.resolve()).catch(() => { }).then(() => gdWriteFile0(path, data));
+  GD.wq.set(path, run);
+  run.catch(() => { }).finally(() => { if (GD.wq.get(path) === run) GD.wq.delete(path); });
+  return run;
+}
+async function gdWriteFile0(path, data) {
   const blob = data instanceof Blob ? data : new Blob([data]); const m = GD.map.get(path);
   if (m) { const r = await gdFetch(`https://www.googleapis.com/upload/drive/v3/files/${m.id}?uploadType=media&supportsAllDrives=true&fields=id,modifiedTime,size`, { method: 'PATCH', body: blob }); const j = await r.json(); m.mtime = Date.parse(j.modifiedTime) || Date.now(); m.size = +j.size || blob.size; return; }
   const dir = path.split('/').slice(0, -1).join('/'); const parent = await gdEnsureDir(dir);
@@ -9154,7 +9215,7 @@ function plOverview(body) {
   body.addEventListener('change', e => { const cb = e.target.closest('[data-pon]'); if (!cb) return; const c = D.crono.list[cb.closest('[data-pid]').dataset.pid]; c.on = cb.checked; save('crono'); route(); });
   body.addEventListener('click', async e => {
     const card = e.target.closest('[data-pid]'); if (!card) return; const c = D.crono.list[card.dataset.pid];
-    if (e.target.closest('[data-pdel]')) { if (!await confirmBox(`Excluir o cronograma <b>${esc(c.name)}</b>? As metas cumpridas continuam contando no seu histórico de XP.`, 'Excluir', true)) return; delete D.crono.list[c.id]; if (D.crono.active === c.id) D.crono.active = planList().filter(planIsLegacy)[0]?.id || null; save('crono'); route(); }
+    if (e.target.closest('[data-pdel]')) { if (!await confirmBox(`Excluir o cronograma “${c.name}”? As metas cumpridas continuam contando no seu histórico de XP.`, 'Excluir', true)) return; delete D.crono.list[c.id]; if (D.crono.active === c.id) D.crono.active = planList().filter(planIsLegacy)[0]?.id || null; save('crono'); route(); }
     if (e.target.closest('[data-pdup]')) { const n = JSON.parse(JSON.stringify(c, (k, v) => k === '_um' ? undefined : v)); n.id = uid(); n.name = c.name + ' (cópia)'; n.created = Date.now(); n.color = planNextColor(); n.on = false; if (!planIsLegacy(n)) { n.udone = {}; n.plan = []; gRegen(n, today()); } D.crono.list[n.id] = n; save('crono'); toast('Cópia criada (fora de Hoje até você marcar)'); route(); }
   });
 }
@@ -9486,7 +9547,7 @@ async function pfVideo(box, c) {
     if (t.closest('#vBase')) { collect(); if (s.discs.length && !await confirmBox('Substituir as disciplinas atuais pela lista-base?')) return; vaPreset(c); draw(); api.onGroups && api.onGroups(); return; }
     if (t.closest('#vOpen')) { collect(); const op = !s.discs.every(x => x._open); s.discs.forEach(x => x._open = op); draw(); return; }
     if (!d) return;
-    if (t.closest('[data-dx]')) { e.preventDefault(); collect(); if (!await confirmBox(`Excluir a disciplina ${esc(d.nome)}?`, 'Excluir', true)) return; s.discs = s.discs.filter(x => x !== d); draw(); api.onGroups && api.onGroups(); return; }
+    if (t.closest('[data-dx]')) { e.preventDefault(); collect(); if (!await confirmBox(`Excluir a disciplina ${d.nome}?`, 'Excluir', true)) return; s.discs = s.discs.filter(x => x !== d); draw(); api.onGroups && api.onGroups(); return; }
     if (t.closest('[data-dup],[data-ddn]')) { e.preventDefault(); collect(); const i = s.discs.indexOf(d), j = t.closest('[data-dup]') ? i - 1 : i + 1; if (j < 0 || j >= s.discs.length) return; [s.discs[i], s.discs[j]] = [s.discs[j], s.discs[i]]; cfg.gorder = s.discs.map(x => x.nome); draw(); api.onGroups && api.onGroups(); return; }
     if (t.closest('[data-aadd]')) { collect(); d.aulas.push({ id: 'A' + uid(), t: 'Aula ' + (d.aulas.length + 1), url: '', dur: 0 }); d._open = true; draw(); return; }
     if (t.closest('[data-ax]')) { collect(); const id = t.closest('tr').dataset.a; d.aulas = d.aulas.filter(x => x.id !== id); draw(); return; }
@@ -10005,9 +10066,13 @@ NORMAS (LEGIS):\n${LAWS.flat.slice(0, 900).map(l => l.name).join('\n')}`;
   for (const p of ps) {
     if (!PTYPES[p.tipo] || p.tipo === 'geral' || p.tipo === 'video') continue; onMsg && onMsg('Criando ' + (p.nome || p.tipo) + '…');
     const c = planNew(p.tipo, p.nome); const f = c.cfg;
-    if (p.inicio) f.start = p.inicio < today() ? today() : p.inicio; if (p.fim) f.end = p.fim;
+    // a IA às vezes devolve datas em outro formato ("13/12/2026") ou uma semana sem nenhum dia: conferir antes de usar
+    const isoD = x => { x = String(x || '').trim(); let m = x.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/); if (m) return m[1] + '-' + pad2(+m[2]) + '-' + pad2(+m[3]); m = x.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/); if (m) return m[3] + '-' + pad2(+m[2]) + '-' + pad2(+m[1]); return null; };
+    const ini = isoD(p.inicio), fim = isoD(p.fim);
+    if (ini) f.start = ini < today() ? today() : ini; if (fim && fim >= (f.start || today())) f.end = fim;
     f.dist = p.modo === 'prazo' && f.end ? 'prazo' : 'tempo'; if (p.medida) f.pace = p.medida === 'qtd' ? 'qtd' : 'tempo';
-    if (Array.isArray(p.semana) && p.semana.length === 7) f.week = p.semana.map(x => Math.max(0, +x || 0)); if (f.dist === 'prazo') f.week = f.week.map(x => x > 0 ? (f.pace === 'qtd' ? 1 : 60) : 0);
+    if (Array.isArray(p.semana) && p.semana.length === 7) { const w = p.semana.map(x => Math.max(0, Math.min(1440, +x || 0))); if (w.some(x => x > 0)) f.week = w; }
+    if (f.dist === 'prazo') f.week = f.week.map(x => x > 0 ? (f.pace === 'qtd' ? 1 : 60) : 0);
     if (p.ordem) f.order = p.ordem === 'rot' ? 'rot' : 'seq'; if (p.porDia) f.gpd = +p.porDia || 2;
     if (p.revisao && p.revisao.length) { f.revs = p.revisao.map(Number).filter(n => n > 0); f.revAuto = p.revisaoAuto !== false; }
     try {
@@ -10324,7 +10389,7 @@ function gcTab(body) {
   const msg = m => { const x = $('#gMsg', body); if (x) x.textContent = m; };
   $('#gSync', body).onclick = async () => { col(); if (!g.on) { g.on = true; $('#gOn', body).checked = true; save('agenda'); } try { await gcSync({ interactive: true, onMsg: msg }); } catch (e) { msg('Erro: ' + e.message); } };
   $('#gIcs', body).onclick = () => { col(); const n = gcIcs(); toast(n + ' eventos no arquivo'); };
-  $('#gDel', body) && ($('#gDel', body).onclick = async () => { if (!await confirmBox('Apagar a agenda “' + esc(g.calName) + '” da sua conta Google? Só ela é apagada; as metas continuam aqui.', 'Apagar', true)) return; try { await gcFetch('/calendars/' + encodeURIComponent(g.calId), { method: 'DELETE' }, true); } catch (e) { if (e.status !== 404) { msg('Erro: ' + e.message); return; } } g.calId = ''; g.on = false; save('agenda'); toast('Agenda apagada'); gcTab(body); });
+  $('#gDel', body) && ($('#gDel', body).onclick = async () => { if (!await confirmBox('Apagar a agenda “' + g.calName + '” da sua conta Google? Só ela é apagada; as metas continuam aqui.', 'Apagar', true)) return; try { await gcFetch('/calendars/' + encodeURIComponent(g.calId), { method: 'DELETE' }, true); } catch (e) { if (e.status !== 404) { msg('Erro: ' + e.message); return; } } g.calId = ''; g.on = false; save('agenda'); toast('Agenda apagada'); gcTab(body); });
 }
 function gcMini(el) {
   const g = D.agenda && D.agenda.gcal; if (!el || !g || !g.on) { if (el) el.innerHTML = ''; return; }
@@ -10430,7 +10495,7 @@ async function mpTab(body) {
   body.onclick = async e => {
     const r = e.target.closest('[data-um]'); const re = e.target.closest('[data-ue]');
     if (r) { const m = U.find(x => x.id === r.dataset.um);
-      if (e.target.closest('[data-mpx]')) { if (!await confirmBox(`Excluir o mapa <b>${esc(m.nome)}</b>?`, 'Excluir', true)) return; api.delUserMap(m.id); INC_DATA = null; mpTab(body); }
+      if (e.target.closest('[data-mpx]')) { if (!await confirmBox(`Excluir o mapa “${m.nome}”?`, 'Excluir', true)) return; api.delUserMap(m.id); INC_DATA = null; mpTab(body); }
       if (e.target.closest('[data-mpe]')) { if (await mpDialog('map', m)) mpTab(body); }
       if (e.target.closest('[data-mpc]')) { PL_PRESET = { type: 'inc', apply: c => { c.name = 'O que mais cai — ' + m.nome; c.src.ass = { on: !!(m.assuntos || []).length, banca: m.id, nivel: 'ponto', min: 1 }; c.src.art = { on: !!(m.artigos || []).length, banca: m.id, min: 1 }; const ed = eds.find(x => x.id === m.eid); if (ed && ed.data && ed.data > today()) { c.cfg.end = ed.data; c.cfg.dist = 'prazo'; } } }; location.hash = '#/cronograma/novo/inc'; }
     }

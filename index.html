@@ -1837,7 +1837,7 @@ async function pdfPageCount(path) {
   } catch (e) { console.warn('pagecount', path, e); return 0; }
 }
 const COLORS = ['#ffeb3b', '#a5e05a', '#64b5f6', '#f48fb1', '#ffb74d', '#ef5350', '#b39ddb', '#26c6da', '#212121', '#ffffff'];
-const P = { doc: null, f: null, key: '', scale: 1, base: [], pages: [], tool: 'read', color: '#ffeb3b', width: 2, anns: [], undo: [], redo: [], selId: null, obs: null, rendered: new Set(), cur: 1, fit: true, textCache: new Map() };
+const P = { doc: null, f: null, key: '', scale: 1, base: [], pages: [], tool: 'read', color: '#ffeb3b', width: 2, anns: [], undo: [], redo: [], selId: null, obs: null, rendered: new Set(), near: new Set(), jobs: new Map(), has: new Set(), fail: {}, schedT: 0, cur: 1, fit: true, textCache: new Map() };
 async function openPdfView(v, f, startPage) {
   v.className = 'view full';
   v.innerHTML = `${matHeader(f)}
@@ -1855,7 +1855,9 @@ async function openPdfView(v, f, startPage) {
   </div>
   <div class="rbody"><div class="pages read" id="pages" tabindex="0"></div><div class="rside hide" id="pside"></div></div>`;
   bindMatHeader(v, f);
-  Object.assign(P, { f, key: f.path, pages: [], base: [], rendered: new Set(), undo: [], redo: [], selId: null, tool: 'read', textCache: new Map(), cur: startPage || 1, fit: true });
+  if (P.jobs) { for (const [, j] of P.jobs) { j.cancelled = true; try { j.task && j.task.cancel(); } catch { } } }
+  clearTimeout(P.schedT);
+  Object.assign(P, { f, key: f.path, pages: [], base: [], rendered: new Set(), near: new Set(), jobs: new Map(), has: new Set(), fail: {}, schedT: 0, undo: [], redo: [], selId: null, tool: 'read', textCache: new Map(), cur: startPage || 1, fit: true });
   const anns = (await getAnn(f.path)).slice(); if (!v.isConnected) return; P.anns = anns;
   P.color = D.settings.lastColor || '#ffeb3b';
   const pagesEl = $('#pages'); pagesEl.classList.add('theme-' + (D.settings.pdfTheme || 'normal'));
@@ -1868,45 +1870,78 @@ async function openPdfView(v, f, startPage) {
   for (let i = 1; i <= n; i++) P.base[i] = { w: vp1.width, h: vp1.height, known: i === 1 };
   P.scale = fitScale(); pagesEl.innerHTML = '';
   for (let i = 1; i <= n; i++) { const d = el(`<div class="pg" data-n="${i}"><span class="pgn">${i}</span></div>`); pagesEl.appendChild(d); P.pages[i] = d; sizePage(i); }
-  P.obs = new IntersectionObserver(ents => { for (const e of ents) { const i = +e.target.dataset.n; if (e.isIntersecting) renderPage(i); } }, { root: pagesEl, rootMargin: '900px 0px' });
+  // O observador só registra quais páginas estão perto da tela; quem decide o que desenhar, em que ordem e o que
+  // descartar é pumpRender (antes, cada página que passava na rolagem entrava numa fila sem fim, e a página visível
+  // podia ser descartada e ficar em branco até sair e voltar à tela)
+  P.obs = new IntersectionObserver(ents => { for (const e of ents) { const i = +e.target.dataset.n; if (e.isIntersecting) P.near.add(i); else P.near.delete(i); } schedRender(); }, { root: pagesEl, rootMargin: '2400px 0px' });
   P.pages.forEach(d => d && P.obs.observe(d));
   setTool('read'); updateSwatches(); updateZoomLbl();
   goPage(P.cur, false);
   setTimeout(() => { if (P.f === f) ALK.ensurePdf(f); }, 2500); // vínculos automáticos deste PDF
-  // carrega tamanhos reais em segundo plano
-  (async () => { for (let i = 2; i <= n; i++) { if (!P.doc || P.f !== f) return; try { const pg = await P.doc.getPage(i); const vp = pg.getViewport({ scale: 1 }); if (Math.abs(vp.width - P.base[i].w) > 1 || Math.abs(vp.height - P.base[i].h) > 1) { P.base[i] = { w: vp.width, h: vp.height, known: true }; sizePage(i); } else P.base[i].known = true; } catch { } if (i % 20 === 0) await sleep(5); } })();
+  // carrega tamanhos reais em segundo plano, sem disputar com o desenho das páginas da tela
+  (async () => { await sleep(1500); for (let i = 2; i <= n; i++) { while (P.doc && P.f === f && P.jobs.size) await sleep(120); if (!P.doc || P.f !== f) return; try { const pg = await P.doc.getPage(i); const vp = pg.getViewport({ scale: 1 }); if (Math.abs(vp.width - P.base[i].w) > 1 || Math.abs(vp.height - P.base[i].h) > 1) { P.base[i] = { w: vp.width, h: vp.height, known: true }; sizePage(i); } else P.base[i].known = true; } catch { } if (i % 20 === 0) await sleep(5); } })();
   bindPdfEvents(v, pagesEl);
-  viewCleanup = () => { try { P.obs && P.obs.disconnect(); P.doc && P.doc.destroy(); } catch { } P.doc = null; document.removeEventListener('keydown', pdfKeys); document.removeEventListener('mouseup', pdfMouseUp); closePopups(); };
+  viewCleanup = () => { try { for (const [, j] of P.jobs) { j.cancelled = true; try { j.task && j.task.cancel(); } catch { } } P.jobs.clear(); for (const i of P.has) freePageDom(i); P.has.clear(); P.rendered.clear(); P.near.clear(); clearTimeout(P.schedT); P.schedT = 0; P.obs && P.obs.disconnect(); P.doc && P.doc.destroy(); } catch { } P.doc = null; document.removeEventListener('keydown', pdfKeys); document.removeEventListener('mouseup', pdfMouseUp); closePopups(); };
 }
 function fitScale() { const w = ($('#pages')?.clientWidth || 900) - 40; return clamp(w / P.base[1].w, 0.4, 3); }
 function sizePage(i) { const d = P.pages[i]; const b = P.base[i]; d.style.width = Math.floor(b.w * P.scale) + 'px'; d.style.height = Math.floor(b.h * P.scale) + 'px'; d.style.setProperty('--scale-factor', P.scale); }
 function updateZoomLbl() { const z = $('#zlbl'); if (z) z.textContent = Math.round(P.scale * 100) + '%'; }
+/* ---- desenho das páginas: fila com prioridade para o que está na tela ----
+   P.near: páginas perto da tela (observador); P.jobs: desenhos em andamento; P.rendered: páginas já desenhadas
+   na escala atual; P.has: páginas que têm desenho na tela (mesmo de uma escala anterior, esticado até o novo ficar pronto) */
+function pdfPageAt(y) { const ps = P.pages; let lo = 1, hi = ps.length - 1, ans = 1; while (lo <= hi) { const m = (lo + hi) >> 1; if (ps[m] && ps[m].offsetTop <= y) { ans = m; lo = m + 1; } else hi = m - 1; } return ans; }
+function pdfVisiblePages() { const pe = $('#pages'); if (!pe || P.pages.length < 2) return []; const a = pdfPageAt(pe.scrollTop), b = pdfPageAt(pe.scrollTop + pe.clientHeight); const r = []; for (let i = a; i <= b && r.length < 12; i++) r.push(i); return r; }
+function pdfRenderDpr(vp) { let dpr = Math.min(window.devicePixelRatio || 1, 2); const area = vp.width * vp.height; if (area * dpr * dpr > 12e6) dpr = Math.max(1, Math.sqrt(12e6 / area)); return dpr; } // tela de Safari/iPad tem limite de memória para desenhos
+function pdfMaxKeep() { const b = P.base[P.cur] || P.base[1]; if (!b) return 8; const dpr = Math.min(window.devicePixelRatio || 1, 2); const bytes = b.w * b.h * P.scale * P.scale * dpr * dpr * 4; return clamp(Math.floor(160e6 / bytes), 4, 10); }
+function freePageDom(i) { const d = P.pages[i]; if (!d) return; d.querySelectorAll('canvas').forEach(c => { c.width = 0; c.height = 0; c.remove(); }); d.querySelectorAll('.textLayer,svg.ann').forEach(x => x.remove()); }
+function cancelPageJob(i) { const j = P.jobs.get(i); if (!j) return; j.cancelled = true; try { j.task && j.task.cancel(); } catch { } P.jobs.delete(i); }
+function evictPage(i) { cancelPageJob(i); P.rendered.delete(i); if (P.has.has(i)) { P.has.delete(i); freePageDom(i); } }
+function schedRender() { if (P.schedT || !P.doc) return; P.schedT = setTimeout(() => { P.schedT = 0; pumpRender(); }, 60); }
+function pumpRender() {
+  if (!P.doc || !P.pages.length) return;
+  const vis = pdfVisiblePages(); const cur = vis.length ? vis[0] : P.cur; const keep = Math.max(pdfMaxKeep(), vis.length);
+  const want = [...vis]; const ws = new Set(want);
+  for (const i of [...P.near].sort((a, b) => Math.abs(a - cur) - Math.abs(b - cur) || a - b)) { if (want.length >= keep) break; if (!ws.has(i)) { want.push(i); ws.add(i); } }
+  for (const i of [...P.has, ...P.jobs.keys()]) if (!ws.has(i)) evictPage(i); // saiu de perto: cancela o desenho e libera a memória
+  let running = P.jobs.size;
+  for (const i of want) { if (running >= 2) break; if (!P.rendered.has(i) && !P.jobs.has(i) && (P.fail[i] || 0) < 3) { renderPage(i); running++; } }
+}
 async function renderPage(i) {
-  if (!P.doc || P.rendered.has(i)) return; P.rendered.add(i);
-  const d = P.pages[i]; const scale = P.scale; const doc = P.doc;
+  if (!P.doc || P.rendered.has(i) || P.jobs.has(i)) return;
+  const d = P.pages[i]; const scale = P.scale; const doc = P.doc; const job = { cancelled: false, task: null }; P.jobs.set(i, job);
+  const alive = () => !job.cancelled && doc === P.doc && scale === P.scale && P.jobs.get(i) === job;
+  let cv = null;
   try {
-    const page = await doc.getPage(i); if (doc !== P.doc || scale !== P.scale) { P.rendered.delete(i); return; }
+    const page = await doc.getPage(i); if (!alive()) return;
     const vp = page.getViewport({ scale }); const vb = page.getViewport({ scale: 1 });
     if (!P.base[i].known) { P.base[i] = { w: vb.width, h: vb.height, known: true }; sizePage(i); }
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const cv = document.createElement('canvas'); cv.width = Math.floor(vp.width * dpr); cv.height = Math.floor(vp.height * dpr);
-    const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    d.querySelectorAll('canvas,.textLayer,svg.ann').forEach(x => x.remove());
-    d.prepend(cv);
-    await page.render({ canvasContext: ctx, viewport: vp }).promise;
-    if (doc !== P.doc || scale !== P.scale) return;
+    const dpr = pdfRenderDpr(vp);
+    cv = document.createElement('canvas'); cv.width = Math.floor(vp.width * dpr); cv.height = Math.floor(vp.height * dpr);
+    const ctx = cv.getContext('2d', { alpha: false }); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    job.task = page.render({ canvasContext: ctx, viewport: vp }); await job.task.promise; // desenha fora da tela e só depois troca: sem página em branco
+    if (!alive()) return;
+    d.querySelectorAll('canvas,.textLayer,svg.ann').forEach(x => { if (x.tagName === 'CANVAS') { x.width = 0; x.height = 0; } x.remove(); });
+    d.prepend(cv); cv = null; P.has.add(i); P.rendered.add(i);
     const tl = document.createElement('div'); tl.className = 'textLayer'; d.appendChild(tl);
-    const tc = await getTextContent(i, page);
-    const task = pdfjsLib.renderTextLayer({ textContentSource: tc, container: tl, viewport: vp, textDivs: [] }); await task.promise;
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('class', 'ann'); svg.setAttribute('viewBox', `0 0 ${P.base[i].w} ${P.base[i].h}`); svg.setAttribute('preserveAspectRatio', 'none'); svg.dataset.n = i;
+    const tc = await getTextContent(i, page); if (!alive()) return;
+    job.task = pdfjsLib.renderTextLayer({ textContentSource: tc, container: tl, viewport: vp, textDivs: [] }); await job.task.promise;
+    if (!alive()) return;
     if (P.findQ) markFindHits(i);
-    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('class', 'ann'); svg.setAttribute('viewBox', `0 0 ${P.base[i].w} ${P.base[i].h}`); svg.setAttribute('preserveAspectRatio', 'none'); svg.dataset.n = i; d.appendChild(svg);
-    drawAnns(i);
-    // limita páginas renderizadas
-    if (P.rendered.size > 14) { for (const k of [...P.rendered]) if (Math.abs(k - P.cur) > 7) { P.rendered.delete(k); P.pages[k].querySelectorAll('canvas,.textLayer,svg.ann').forEach(x => x.remove()); } }
-  } catch (e) { P.rendered.delete(i); console.warn('render', i, e); }
+    d.appendChild(svg); drawAnns(i);
+    delete P.fail[i];
+  } catch (e) {
+    if (cv) { cv.width = 0; cv.height = 0; }
+    if (!(e && e.name === 'RenderingCancelledException') && !job.cancelled) { P.rendered.delete(i); P.fail[i] = (P.fail[i] || 0) + 1; console.warn('render', i, e); }
+  } finally { if (P.jobs.get(i) === job) P.jobs.delete(i); schedRender(); }
 }
 async function getTextContent(i, page) { if (P.textCache.has(i)) return P.textCache.get(i); page = page || await P.doc.getPage(i); const tc = await page.getTextContent(); P.textCache.set(i, tc); return tc; }
-function rerenderAll() { P.rendered.clear(); P.pages.forEach((d, i) => { if (d) { d.querySelectorAll('canvas,.textLayer,svg.ann').forEach(x => x.remove()); sizePage(i); } }); const pe = $('#pages'); P.obs.disconnect(); P.pages.forEach(d => d && P.obs.observe(d)); updateZoomLbl(); goPage(P.cur, false); }
+function rerenderAll() {
+  for (const i of [...P.jobs.keys()]) cancelPageJob(i); P.rendered.clear(); P.fail = {};
+  // o desenho antigo fica (esticado) até o novo ficar pronto; a camada de texto sai porque mudou de tamanho
+  P.pages.forEach((d, i) => { if (d) { d.querySelectorAll('.textLayer').forEach(x => x.remove()); sizePage(i); } });
+  P.near.clear(); P.obs.disconnect(); P.pages.forEach(d => d && P.obs.observe(d)); updateZoomLbl(); goPage(P.cur, false); schedRender();
+}
 function goPage(n, smooth = true) { n = clamp(n | 0, 1, P.doc?.numPages || 1); const d = P.pages[n]; if (!d) return; $('#pages').scrollTo({ top: d.offsetTop - 12, behavior: smooth ? 'smooth' : 'auto' }); P.cur = n; $('#pgin').value = n; }
 function setZoom(s) { P.fit = false; const pe = $('#pages'); const cur = P.cur; P.scale = clamp(s, 0.3, 4); rerenderAll(); goPage(cur, false); }
 function setTool(t) {
@@ -1979,8 +2014,11 @@ function bindPdfEvents(v, pe) {
   $('#cpick').oninput = e => { P.color = e.target.value; D.settings.lastColor = P.color; save('settings'); updateSwatches(); };
   $('#wsel').onchange = e => { P.width = +e.target.value; };
   $('#pgin').onchange = e => goPage(+e.target.value);
-  const onScroll = debounce(() => { const mid = pe.scrollTop + pe.clientHeight / 3; let n = 1; for (let i = 1; i < P.pages.length; i++) { if (P.pages[i].offsetTop <= mid) n = i; else break; } P.cur = n; const pi = $('#pgin'); if (pi && document.activeElement !== pi) pi.value = n; const pr = prog(P.key); pr.page = n; pr.lastTs = Date.now(); save('progress'); }, 150);
-  pe.addEventListener('scroll', onScroll);
+  // página atual na hora (busca binária, um cálculo por quadro); o progresso é gravado só quando a rolagem para
+  const saveProg = debounce(() => { if (!P.doc) return; const pr = prog(P.key); pr.page = P.cur; pr.lastTs = Date.now(); save('progress'); }, 400);
+  let scrollRaf = 0;
+  const onScroll = () => { if (scrollRaf) return; scrollRaf = requestAnimationFrame(() => { scrollRaf = 0; if (!P.doc || !pe.isConnected) return; const n = pdfPageAt(pe.scrollTop + pe.clientHeight / 3); if (n !== P.cur) { P.cur = n; const pi = $('#pgin'); if (pi && document.activeElement !== pi) pi.value = n; } saveProg(); schedRender(); }); };
+  pe.addEventListener('scroll', onScroll, { passive: true });
   // uma escuta só para a vida toda da página (antes, cada PDF aberto somava mais uma e girar o iPad redesenhava o PDF várias vezes)
   if (!P.resizeOn) { P.resizeOn = true; window.addEventListener('resize', debounce(() => { if (P.fit && P.doc && $('#pages')) { const c = P.cur; P.scale = fitScale(); rerenderAll(); goPage(c, false); } }, 300)); }
   pe.addEventListener('pointerdown', pdfPointerDown);
@@ -8132,6 +8170,7 @@ const ALK = {
       for (const x of await ALK.pdfPage(pdf, n)) { const k = x[0] + '|' + x.slice(5).join('|'); if (seen.has(k)) continue; seen.add(k); cites.push(x); }
       if (onProg) onProg(n, pdf.numPages);
       if (n % 5 === 0) await sleep(0);
+      while (!onProg && P.doc && P.jobs && P.jobs.size) await sleep(150); // em segundo plano, cede a vez ao desenho das páginas que você está lendo
     }
     await ALK.cachePut('pdf:' + f.path, { sig: sigf, cites }); LK.setAuto('pdf:' + f.path, cites); ALK.schedulePdfSave();
     return cites.length;

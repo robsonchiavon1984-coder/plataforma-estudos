@@ -413,7 +413,7 @@ body.pane .view:not(.full){padding:16px 18px 80px}
 .ttsbar [data-k="paren"]{font-size:12px;font-weight:700;letter-spacing:-.5px}
 .ttsbar [data-k="paren"].on{background:var(--accsoft);color:var(--acc);text-decoration:line-through}
 /* ---- vínculos ---- */
-.lkchip{position:absolute;z-index:6;border:1px solid rgba(124,77,255,.45);background:rgba(237,231,255,.92);color:#5b3cc4;border-radius:999px;font-size:12px;font-weight:700;line-height:1;padding:4px 7px;cursor:pointer;box-shadow:0 2px 8px rgba(91,60,196,.25);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.lkchip{position:absolute;z-index:6;border:1px solid rgba(124,77,255,.45);background:rgba(237,231,255,.92);color:#5b3cc4;border-radius:999px;font-size:12px;font-weight:700;line-height:1;padding:4px 7px;cursor:pointer;box-shadow:0 2px 8px rgba(91,60,196,.25)}
 .lkchip:hover{background:#ede7ff;transform:scale(1.06)}
 .lklayer{position:absolute;left:0;top:0;width:0;height:0;z-index:5}
 .docwrap{position:relative}
@@ -1006,7 +1006,8 @@ const DB = {
   keys(store) { return DB.tx(store, 'readonly', s => s.getAllKeys()); },
   async entries(store, prefix = '') {
     return new Promise((res, rej) => {
-      const out = []; const t = DB.db.transaction(store, 'readonly'); const c = t.objectStore(store).openCursor();
+      // com prefixo, o cursor percorre só as chaves pedidas (antes lia o armazenamento inteiro, textos de lei incluídos, para filtrar depois)
+      const out = []; const t = DB.db.transaction(store, 'readonly'); const c = t.objectStore(store).openCursor(prefix ? IDBKeyRange.bound(prefix, prefix + '\uffff') : null);
       c.onsuccess = () => { const cur = c.result; if (cur) { if (String(cur.key).startsWith(prefix)) out.push([cur.key, cur.value]); cur.continue(); } };
       t.oncomplete = () => res(out); t.onerror = () => rej(t.error);
     });
@@ -1318,7 +1319,10 @@ async function rescan(silent = false, pre = null) {
   }
   await loadLaws();
   if (!silent) toast(CAT.length + ' materiais na sua pasta');
-  route();
+  // releitura automática (abertura da plataforma): um PDF que já está aberto, ou abrindo, e continua na pasta fica como está
+  // (se dados mais novos da pasta foram carregados depois de ele abrir, a tela é refeita para mostrar os grifos e a página certos)
+  const reading = silent && /^#\/ler\//.test(location.hash) && $('#pages') && P.f && CATMAP.has(P.f.path) && (P.doc || P.loading === P.f.path) && P.epoch === DATA_EPOCH;
+  if (!reading) route();
 }
 function toastSticky(msg) { const t = el(`<div class="toast">${esc(msg)}</div>`); document.body.appendChild(t); return t; }
 
@@ -1344,8 +1348,10 @@ async function exportAll(includeDocs = true) {
   if (includeDocs) for (const [k, v] of await DB.entries('docs')) if (!String(k).startsWith('ver:')) out.docs[k] = v;
   return out;
 }
+let DATA_EPOCH = 0; // sobe a cada importação de dados (backup da pasta, restauração)
 async function importAll(obj) {
   if (!obj || obj.app !== 'plataforma-estudos-pessoal') throw new Error('Arquivo de backup inválido');
+  DATA_EPOCH++;
   const before = { cards: Object.keys(obj.sections.cards || {}).length, questions: Object.keys(obj.sections.questions || {}).length, progress: Object.keys(obj.sections.progress || {}).length, notes: Object.keys(obj.sections.notes || {}).length, ann: Object.keys(obj.ann || {}).length, docs: Object.keys(obj.docs || {}).length, crono: Object.keys(obj.sections.crono?.list || {}).length, files: (obj.sections.catalog?.files || []).length };
   for (const s in obj.sections) if (SECTIONS.includes(s)) { if (s === 'catalog' && (!obj.sections.catalog?.files?.length || (D.catalog?.files?.length && FS.mode))) continue; D[s] = secIn(s, obj.sections[s]); await DB.put('kv', 'sec:' + s, secOut(s)); }
   if (D.catalog?.files?.length) { buildCatalog(D.catalog.files); FS.rootName = D.catalog.root || FS.rootName; }
@@ -1857,13 +1863,15 @@ async function openPdfView(v, f, startPage) {
   bindMatHeader(v, f);
   if (P.jobs) { for (const [, j] of P.jobs) { j.cancelled = true; try { j.task && j.task.cancel(); } catch { } } }
   clearTimeout(P.schedT);
-  Object.assign(P, { f, key: f.path, pages: [], base: [], rendered: new Set(), near: new Set(), jobs: new Map(), has: new Set(), fail: {}, schedT: 0, undo: [], redo: [], selId: null, tool: 'read', textCache: new Map(), cur: startPage || 1, fit: true });
+  Object.assign(P, { epoch: DATA_EPOCH, f, key: f.path, pages: [], base: [], rendered: new Set(), near: new Set(), jobs: new Map(), has: new Set(), fail: {}, schedT: 0, undo: [], redo: [], selId: null, tool: 'read', textCache: new Map(), cur: startPage || 1, fit: true });
   const anns = (await getAnn(f.path)).slice(); if (!v.isConnected) return; P.anns = anns;
   P.color = D.settings.lastColor || '#ffeb3b';
   const pagesEl = $('#pages'); pagesEl.classList.add('theme-' + (D.settings.pdfTheme || 'normal'));
   pagesEl.innerHTML = '<div class="empty" style="color:#fff">Abrindo PDF…</div>';
-  try { const file = await FS.getFile(f.path); P.doc = await loadPdf(file); } catch (e) { pagesEl.innerHTML = `<div class="empty" style="color:#fff">Não foi possível abrir o PDF: ${esc(e.message)}</div>`; return; }
-  if (!v.isConnected) { try { P.doc.destroy(); } catch { } P.doc = null; return; }
+  P.loading = f.path;
+  try { const file = await FS.getFile(f.path); const doc = await loadPdf(file); if (!v.isConnected) { try { doc.destroy(); } catch { } return; } P.doc = doc; } // a tela pode ter sido trocada enquanto o arquivo abria: esse documento não é mais o da vez
+  catch (e) { if (v.isConnected) { P.loading = null; pagesEl.innerHTML = `<div class="empty" style="color:#fff">Não foi possível abrir o PDF: ${esc(e.message)}</div>`; } return; }
+  P.loading = null;
   const n = P.doc.numPages; $('#pgtot').textContent = n; const pr = prog(f.path); if (pr.pages !== n) { pr.pages = n; save('progress'); }
   const p1 = await P.doc.getPage(1); const vp1 = p1.getViewport({ scale: 1 });
   if (!v.isConnected) return;
@@ -1893,7 +1901,7 @@ function pdfPageAt(y) { const ps = P.pages; let lo = 1, hi = ps.length - 1, ans 
 function pdfVisiblePages() { const pe = $('#pages'); if (!pe || P.pages.length < 2) return []; const a = pdfPageAt(pe.scrollTop), b = pdfPageAt(pe.scrollTop + pe.clientHeight); const r = []; for (let i = a; i <= b && r.length < 12; i++) r.push(i); return r; }
 function pdfRenderDpr(vp) { let dpr = Math.min(window.devicePixelRatio || 1, 2); const area = vp.width * vp.height; if (area * dpr * dpr > 12e6) dpr = Math.max(1, Math.sqrt(12e6 / area)); return dpr; } // tela de Safari/iPad tem limite de memória para desenhos
 function pdfMaxKeep() { const b = P.base[P.cur] || P.base[1]; if (!b) return 8; const dpr = Math.min(window.devicePixelRatio || 1, 2); const bytes = b.w * b.h * P.scale * P.scale * dpr * dpr * 4; return clamp(Math.floor(160e6 / bytes), 4, 10); }
-function freePageDom(i) { const d = P.pages[i]; if (!d) return; d.querySelectorAll('canvas').forEach(c => { c.width = 0; c.height = 0; c.remove(); }); d.querySelectorAll('.textLayer,svg.ann').forEach(x => x.remove()); }
+function freePageDom(i) { const d = P.pages[i]; if (!d) return; d.querySelectorAll('canvas').forEach(c => { c.width = 0; c.height = 0; c.remove(); }); d.querySelectorAll('.textLayer,svg.ann,.lkchip').forEach(x => x.remove()); }
 function cancelPageJob(i) { const j = P.jobs.get(i); if (!j) return; j.cancelled = true; try { j.task && j.task.cancel(); } catch { } P.jobs.delete(i); }
 function evictPage(i) { cancelPageJob(i); P.rendered.delete(i); if (P.has.has(i)) { P.has.delete(i); freePageDom(i); } }
 function schedRender() { if (P.schedT || !P.doc) return; P.schedT = setTimeout(() => { P.schedT = 0; pumpRender(); }, 60); }
@@ -7687,11 +7695,66 @@ const LK = {
   items() { if (!D.links || !Array.isArray(D.links.items)) D.links = { items: [] }; return D.links.items; },
   normArt(a) { return String(a || '').trim().replace(/^art(igo)?\.?\s*/i, '').replace(/[º°]/g, '').replace(/(\d)o(?=-|$)/i, '$1').replace(/\./g, '').replace(/\s+/g, '').toUpperCase(); },
   /* ---- índice: manuais + automáticos (vínculos automáticos ficam fora do backup; são recalculados) ---- */
-  autoSets: {}, ix: null, ixT: null,
-  setAuto(kind, rows, noRebuild) { LK.autoSets[kind] = rows || []; if (noRebuild) { LK.ix = null; return; } clearTimeout(LK.ixT); LK.ixT = setTimeout(() => { LK.rebuild(); LK.refresh(); }, 300); },
+  /* LK.ix guarda, prontos, os vínculos manuais e os conjuntos pequenos (julgados ↔ leis, remissões entre leis, Radar).
+     As citações dos PDFs são centenas de milhares e ficam como linhas cruas em LK.autoSets: cada PDF ganha um índice por
+     página só quando é consultado (LK.pdfIx), e a consulta inversa (lei ou julgado → páginas de PDF) usa um índice de
+     números (LK.rev), montado aos poucos e acrescido conjunto a conjunto. Antes, cada PDF processado em segundo plano
+     refazia o índice inteiro e redesenhava as marcas de todas as páginas do PDF aberto: num PDF de 3.000 páginas, a
+     tela ficava parada por dezenas de segundos a cada vez. */
+  autoSets: {}, ix: null, ixT: null, supp: new Set(), pendKinds: new Set(),
+  pdfIx: new Map(), rev: null, revDone: new Set(), revQ: [], revT: null, revWarming: false, setNos: new Map(), setKinds: [], artMemo: new Map(),
+  setAuto(kind, rows, noRebuild) {
+    const had = kind in LK.autoSets; LK.autoSets[kind] = rows || [];
+    if (kind.startsWith('pdf:')) { LK.pdfIx.delete(kind); if (!had) LK.revQ.push(kind); else if (LK.revDone.has(kind)) LK.revReset(); LK.revWarmSoon(); }
+    else LK.ix = null;
+    if (noRebuild) return;
+    LK.pendKinds.add(kind); clearTimeout(LK.ixT); LK.ixT = setTimeout(() => { const ks = [...LK.pendKinds]; LK.pendKinds.clear(); LK.refresh(ks); }, 300);
+  },
+  setNoOf(kind) { let n = LK.setNos.get(kind); if (n === undefined) { n = LK.setKinds.length; LK.setKinds.push(kind); LK.setNos.set(kind, n); } return n; },
+  normArtM(a) { let v = LK.artMemo.get(a); if (v === undefined) { if (LK.artMemo.size > 30000) LK.artMemo.clear(); v = LK.normArt(a); LK.artMemo.set(a, v); } return v; },
+  // linha crua de um PDF → vínculo(s). j: qual dos julgados da linha (-1 = todos); side: 0 = a ponta "me" é o PDF, 1 = é a lei ou o julgado
+  mat(kind, i, j, side, out) {
+    const rows = LK.autoSets[kind]; const r = rows && rows[i]; if (!r) return;
+    const a = { t: 'pdf', path: kind.slice(4), page: r[0], rect: r[3] ? [r[1], r[2], r[3], r[4]] : undefined }; const no = LK.setNoOf(kind), supp = LK.supp;
+    const push = (b, k) => { if (supp.size && supp.has(LK.epSig(a) + '~' + LK.epSig(b))) return; const l = { a, b, id: 'a' + no + '.' + i + '.' + k, auto: kind }; out.push(side ? { lk: l, me: b, other: a } : { lk: l, me: a, other: b }); };
+    // referências cruas: a lei ou o julgado pode ter sido incluído depois do processamento do PDF
+    if (r[5] === 'L') { const key = ALK.resolveLaw(r[6]); if (key) push({ t: 'lei', key, art: r[7] }, 0); }
+    else { const ids = ALK.resolveJur(r[6]); for (let k = 0; k < ids.length && k < 3; k++) if (j < 0 || j === k) push({ t: 'jur', id: ids[k] }, k); }
+  },
+  // vínculos automáticos de um PDF (de uma página, ou do arquivo todo)
+  pdfLinks(f, out) {
+    const kind = 'pdf:' + f.path, rows = LK.autoSets[kind]; if (!rows || !rows.length) return;
+    if (f.page == null) { for (let i = 0; i < rows.length; i++) LK.mat(kind, i, -1, 0, out); return; }
+    let m = LK.pdfIx.get(kind);
+    if (!m) { m = new Map(); for (let i = 0; i < rows.length; i++) { const p = +rows[i][0], a = m.get(p); if (a) a.push(i); else m.set(p, [i]); } LK.pdfIx.set(kind, m); }
+    const idx = m.get(+f.page); if (idx) for (const i of idx) LK.mat(kind, i, -1, 0, out);
+  },
+  // índice inverso (lei ou julgado → linhas dos PDFs), em números: (nº do conjunto * 4194304 + linha) * 4 + nº do julgado na linha
+  revReset() { LK.rev = null; LK.revDone.clear(); LK.revQ = Object.keys(LK.autoSets).filter(k => k.startsWith('pdf:')); },
+  revAdd(kind) {
+    if (LK.revDone.has(kind)) return; LK.revDone.add(kind);
+    const rows = LK.autoSets[kind]; if (!rows || !rows.length) return; const rev = LK.rev, base = LK.setNoOf(kind) * 4194304;
+    const put = (k, v) => { const a = rev.get(k); if (a) a.push(v); else rev.set(k, [v]); };
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i], ref = (base + i) * 4;
+      if (r[5] === 'L') { const key = ALK.resolveLaw(r[6]); if (!key) continue; put('lei|' + key, ref); if (r[7]) put('lei|' + key + '|' + LK.normArtM(r[7]), ref); }
+      else { const ids = ALK.resolveJur(r[6]); for (let k = 0; k < ids.length && k < 3; k++) put('jur|' + ids[k], ref + k); }
+    }
+  },
+  revEnsure() { if (!LK.rev) LK.rev = new Map(); while (LK.revQ.length) LK.revAdd(LK.revQ.pop()); },
+  revWarmSoon() { if (LK.revT) return; LK.revT = setTimeout(() => { LK.revT = null; LK.revWarm(); }, 2500); },
+  async revWarm() { // adianta o índice inverso em fatias curtas, para a primeira consulta de uma lei não esperar
+    if (LK.revWarming) return; LK.revWarming = true;
+    try { let t = performance.now(); while (LK.revQ.length) { if (!LK.rev) LK.rev = new Map(); LK.revAdd(LK.revQ.pop()); if (performance.now() - t > 8) { await sleep(40); t = performance.now(); } } }
+    finally { LK.revWarming = false; }
+  },
+  revLinks(key, out) {
+    LK.revEnsure(); const refs = LK.rev.get(key); if (!refs) return;
+    for (const ref of refs) { const j = ref % 4, q = (ref - j) / 4, i = q % 4194304; LK.mat(LK.setKinds[(q - i) / 4194304], i, j, 1, out); }
+  },
   epSig(e) { return e.t + '|' + (e.key || e.path || e.id || '') + '|' + (e.t === 'lei' ? LK.normArt(e.art) : e.t === 'pdf' ? (e.page || '') + ':' + (e.rect ? e.rect[1] : '') : ''); },
   rebuild() {
-    const ix = new Map(); const supp = new Set((D.links && D.links.supp) || []);
+    const ix = new Map(); const supp = LK.supp = new Set((D.links && D.links.supp) || []);
     const put = (k, v) => { let a = ix.get(k); if (!a) ix.set(k, a = []); a.push(v); };
     const reg = (l, me, other) => {
       const x = { lk: l, me, other };
@@ -7707,13 +7770,7 @@ const LK = {
         let l;
         if (kind === 'jur' || kind === 'radar') l = { a: { t: 'jur', id: r[0] }, b: { t: 'lei', key: r[1], art: r[2] } };
         else if (kind === 'laws') l = { a: { t: 'lei', key: r[0], art: r[1] }, b: { t: 'lei', key: r[2], art: r[3] } };
-        else if (kind.startsWith('pdf:')) {
-          // referências cruas: a lei ou o julgado pode ter sido incluído depois do processamento do PDF
-          const a = { t: 'pdf', path: kind.slice(4), page: r[0], rect: r[3] ? [r[1], r[2], r[3], r[4]] : undefined };
-          if (r[5] === 'L') { const key = ALK.resolveLaw(r[6]); if (!key) continue; l = { a, b: { t: 'lei', key, art: r[7] } }; }
-          else { for (const id of ALK.resolveJur(r[6]).slice(0, 3)) { const lj = { a, b: { t: 'jur', id }, id: 'a' + kind.length + '.' + (n++), auto: kind }; add(lj); } continue; }
-        }
-        else continue;
+        else break; // conjuntos de PDF não entram aqui: ver pdfLinks e revLinks
         l.id = 'a' + kind.length + '.' + (n++); l.auto = kind; add(l);
       }
     }
@@ -7730,8 +7787,24 @@ const LK = {
   },
   same(a, b) { return LK.match(a, b) && LK.match(b, a) && (a.t !== 'pdf' || (a.page === b.page && JSON.stringify(a.rect || null) === JSON.stringify(b.rect || null))); },
   // vínculos que tocam a ponta: [{lk, me, other}]
-  of(f) { if (!f) return []; if (!LK.ix) LK.rebuild(); const a = LK.ix.get(LK.fkey(f)) || []; const seen = new Set(); return a.filter(x => !seen.has(x.lk.id) && seen.add(x.lk.id)); },
-  count(f) { return LK.of(f).length; },
+  of(f) {
+    if (!f) return []; if (!LK.ix) LK.rebuild();
+    const k = LK.fkey(f), out = (LK.ix.get(k) || []).slice();
+    if (f.t === 'pdf') LK.pdfLinks(f, out); else if (f.t === 'lei' || f.t === 'jur') LK.revLinks(k, out);
+    const seen = new Set(); return out.filter(x => !seen.has(x.lk.id) && seen.add(x.lk.id));
+  },
+  count(f) { // sem criar os objetos dos vínculos (as telas de lei e de cronograma contam artigo por artigo)
+    if (!f) return 0; if (f.t !== 'lei' && f.t !== 'jur') return LK.of(f).length;
+    if (!LK.ix) LK.rebuild(); if (LK.supp.size) return LK.of(f).length;
+    const k = LK.fkey(f), a = LK.ix.get(k); let n = 0; if (a) { const seen = new Set(); for (const x of a) if (!seen.has(x.lk.id)) { seen.add(x.lk.id); n++; } }
+    LK.revEnsure(); const r = LK.rev.get(k); return n + (r ? r.length : 0);
+  },
+  findAuto(id) { // vínculo automático pelo identificador
+    const m = /^a(\d+)\.(\d+)\.(\d+)$/.exec(String(id));
+    if (m) { if (!LK.ix) LK.rebuild(); const out = []; LK.mat(LK.setKinds[+m[1]], +m[2], +m[3], 0, out); return out[0] || null; }
+    for (const a of (LK.ix ? LK.ix.values() : [])) { const x = a.find(y => y.lk.id === id); if (x) return x; }
+    return null;
+  },
   label(ep, short) {
     if (!ep) return '';
     const cut = (s, n) => { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
@@ -7767,7 +7840,7 @@ const LK = {
   clean(ep) { const o = { ...ep }; if (o.text) o.text = String(o.text).replace(/\s+/g, ' ').trim().slice(0, 400); Object.keys(o).forEach(k => o[k] == null && delete o[k]); return o; },
   del(id) {
     if (String(id).startsWith('a')) { // automático: fica suprimido (não volta ao recalcular)
-      for (const a of (LK.ix ? LK.ix.values() : [])) { const x = a.find(y => y.lk.id === id); if (x) { D.links.supp = D.links.supp || []; D.links.supp.push(LK.epSig(x.lk.a) + '~' + LK.epSig(x.lk.b)); break; } }
+      const x = LK.findAuto(id); if (x) { LK.items(); D.links.supp = D.links.supp || []; D.links.supp.push(LK.epSig(x.lk.a) + '~' + LK.epSig(x.lk.b)); }
     } else D.links.items = LK.items().filter(l => l.id !== id);
     save('links'); LK.ix = null; LK.refresh();
   },
@@ -7893,26 +7966,30 @@ const LK = {
     return p;
   },
   /* ---- marcas na tela atual ---- */
-  refresh() {
-    try { if (P.doc && $('#pages')) P.pages.forEach((d, i) => i && d && LK.pdfDraw(i)); } catch { }
+  refresh(kinds) {
+    // chegou só o conjunto de um PDF que não é o aberto (fila de segundo plano): nada muda na tela agora
+    const open = P.doc && P.f ? 'pdf:' + P.f.path : '';
+    if (kinds && kinds.length && kinds.every(k => k.startsWith('pdf:') && k !== open)) return;
+    try { if (P.doc && $('#pages')) for (const i of [...P.has]) LK.pdfDraw(i); } catch { }
     try { LK.docDraw(); } catch { }
     try { if (typeof JX !== 'undefined') JX.linksChanged(); } catch { }
   },
   pdfDraw(i) {
     const d = P.pages && P.pages[i]; if (!d || !P.f) return;
-    d.querySelectorAll('.lkchip').forEach(x => x.remove()); if (D.settings.lkHide) return;
+    d.querySelectorAll('.lkchip').forEach(x => x.remove()); if (D.settings.lkHide || !P.has.has(i)) return; // só páginas desenhadas levam marcas
     const list = LK.of({ t: 'pdf', path: P.f.path, page: i }); if (!list.length) return;
     const groups = new Map();
     list.forEach(x => { const r = x.me.rect; const k = r ? Math.round(r[1]) : -1; if (!groups.has(k)) groups.set(k, { r, n: 0, me: x.me }); groups.get(k).n++; });
+    const pw = Math.floor((P.base[i] ? P.base[i].w : 0) * P.scale) || d.clientWidth; const frag = document.createDocumentFragment(); // largura sem medir a tela a cada marca
     for (const g of groups.values()) {
       const c = el(`<button class="lkchip" title="Vínculos deste trecho">🔗${g.n > 1 ? ' ' + g.n : ''}</button>`);
-      const pw = d.clientWidth;
       if (g.r) { c.style.left = Math.min(pw - 36, (g.r[0] + g.r[2]) * P.scale + 4) + 'px'; c.style.top = Math.max(0, g.r[1] * P.scale - 4) + 'px'; }
       else { c.style.right = '8px'; c.style.top = '8px'; }
       c.onpointerdown = e => e.stopPropagation();
       c.onclick = e => { e.stopPropagation(); const b = c.getBoundingClientRect(); const f = g.r ? { t: 'pdf', path: P.f.path, page: i } : { t: 'pdf', path: P.f.path, page: i }; LK.popover(b.left, b.bottom + 6, f, `Vínculos — ${P.f.name.replace(/\.pdf$/i, '')}, p. ${i}`); };
-      d.appendChild(c);
+      frag.appendChild(c);
     }
+    d.appendChild(frag);
   },
   docEp(sel) {
     if (!DOC) return null; const txt = sel ? sel.toString().replace(/\s+/g, ' ').trim() : '';
@@ -8032,7 +8109,11 @@ const ALK = {
     return null;
   },
   memo: { law: new Map(), jur: new Map() },
-  memoReset(which) { if (!which || which === 'law') { ALK.memo.law.clear(); ALK.lawCache.clear(); } if (!which || which === 'jur') ALK.memo.jur.clear(); },
+  memoReset(which) { if (!which || which === 'law') { ALK.memo.law.clear(); ALK.lawCache.clear(); } if (!which || which === 'jur') ALK.memo.jur.clear(); LK.revReset(); },
+  // a fila de segundo plano (centenas de PDFs) não disputa processador nem disco com quem está lendo
+  lastInput: 0, inputOn: false,
+  watchInput() { if (ALK.inputOn) return; ALK.inputOn = true; const mark = () => { ALK.lastInput = Date.now(); }; for (const ev of ['pointerdown', 'keydown', 'wheel', 'touchstart', 'scroll']) document.addEventListener(ev, mark, { passive: true, capture: true }); },
+  userBusy(ms) { return Date.now() - ALK.lastInput < ms; },
   resolveLaw(ref) {
     if (!ref) return null; if (ALK.memo.law.has(ref)) return ALK.memo.law.get(ref);
     let k = null; if (ref.startsWith('k:')) k = ref.slice(2); else if (ref === 'CF') k = ALK.lawKey(ALK_CF); else { const m = ref.match(/^n:(\d+)\/(\d*)$/); if (m) k = ALK.lawKey({ n: +m[1], y: m[2] ? +m[2] : null }); }
@@ -8100,7 +8181,7 @@ const ALK = {
       const recs = await JX.allRecs(); if (!recs.length || !LAWS.flat) return;
       const sig = ALK_V + '|' + recs.length + '|' + recs.reduce((m, r) => (r.modEm || r.editadoEm || '') > m ? (r.modEm || r.editadoEm) : m, '') + '|' + LAWS.flat.length;
       const c = await ALK.cacheGet('jur');
-      if (!force && c && c.sig === sig) { LK.setAuto('jur', c.links); return; }
+      if (!force && c && c.sig === sig) { if (!LK.autoSets.jur) LK.setAuto('jur', c.links); return; }
       const links = [];
       for (let i = 0; i < recs.length; i++) {
         const r = recs[i]; const t = [r.ementa || r.titulo || '', ...(r.explicacao || [])].join('\n');
@@ -8119,7 +8200,7 @@ const ALK = {
       const files = (D.catalog.files || []).filter(f => /^(_plataforma\/)?(LEGIS_textos_.*|leis_textos.*)\.json$/i.test(f.path));
       const sig = ALK_V + '|' + LAWS.flat.length + '|' + LAWS.flat.map(l => l.key.length).reduce((a, b) => a + b, 0) + '|' + files.map(f => f.path + ':' + (f.size || 0)).join(',') + '|' + (ALK.lawEdits || 0);
       const c = await ALK.cacheGet('laws');
-      if (!force && c && c.sig === sig) { LK.setAuto('laws', c.links); return; }
+      if (!force && c && c.sig === sig) { if (!LK.autoSets.laws) LK.setAuto('laws', c.links); return; }
       const texts = await ensureTexts(); const links = []; const dp = new DOMParser();
       for (const l of LAWS.flat) {
         const ed = await DB.get('docs', 'lei:' + l.key).catch(() => null);
@@ -8170,7 +8251,7 @@ const ALK = {
       for (const x of await ALK.pdfPage(pdf, n)) { const k = x[0] + '|' + x.slice(5).join('|'); if (seen.has(k)) continue; seen.add(k); cites.push(x); }
       if (onProg) onProg(n, pdf.numPages);
       if (n % 5 === 0) await sleep(0);
-      while (!onProg && P.doc && P.jobs && P.jobs.size) await sleep(150); // em segundo plano, cede a vez ao desenho das páginas que você está lendo
+      while (!onProg && ((P.doc && P.jobs && P.jobs.size) || ALK.userBusy(1500))) await sleep(150); // em segundo plano, cede a vez à rolagem e ao desenho das páginas que você está lendo
     }
     await ALK.cachePut('pdf:' + f.path, { sig: sigf, cites }); LK.setAuto('pdf:' + f.path, cites); ALK.schedulePdfSave();
     return cites.length;
@@ -8206,11 +8287,13 @@ const ALK = {
     return { done, made };
   },
   // resultados dos PDFs na pasta (o iPad aproveita o que o computador processou)
-  schedulePdfSave() { clearTimeout(ALK.pdfSave); ALK.pdfSave = setTimeout(() => ALK.savePdfFile().catch(() => { }), 8000); },
+  schedulePdfSave() { clearTimeout(ALK.pdfSave); ALK.pdfSave = setTimeout(() => ALK.savePdfFile().catch(() => { }), Math.max(8000, 300000 - (Date.now() - (ALK.pdfSavedAt || 0)))); },
   async savePdfFile() {
-    if (!FS.writable()) return; const all = await DB.entries('cache', 'alk:pdf:'); const files = {};
-    for (const [k, v] of all) files[k.slice(8)] = { sig: v.sig, c: v.cites };
-    await FS.writeFile('_plataforma/vinculos_pdfs.json', new Blob([JSON.stringify({ v: ALK_V, savedAt: Date.now(), files })], { type: 'application/json' }));
+    if (!FS.writable()) return; clearTimeout(ALK.pdfSave); ALK.pdfSavedAt = Date.now(); const all = await DB.entries('cache', 'alk:pdf:');
+    const parts = ['{"v":' + ALK_V + ',"savedAt":' + Date.now() + ',"files":{']; let t = performance.now(), first = true;
+    for (const [k, v] of all) { parts.push((first ? '' : ',') + JSON.stringify(k.slice(8)) + ':' + JSON.stringify({ sig: v.sig, c: v.cites })); first = false; if (performance.now() - t > 10) { await sleep(0); t = performance.now(); } }
+    parts.push('}}');
+    await FS.writeFile('_plataforma/vinculos_pdfs.json', new Blob(parts, { type: 'application/json' }));
   },
   async loadPdfFile() {
     let o; try { o = JSON.parse(await FS.readText('_plataforma/vinculos_pdfs.json')); } catch { return 0; }
@@ -8241,9 +8324,10 @@ const ALK = {
   },
   /* ---- início ---- */
   async start() {
-    if (ALK.started) return; ALK.started = true;
+    if (ALK.started) return; ALK.started = true; ALK.watchInput();
     try {
       if (!LAWS.flat) await loadLaws().catch(() => { });
+      ALK.lawSig = ALK.flatSig();
       ALK.lawEdits = (await ALK.cacheGet('lawEdits')) || 0;
       await JX.allRecs().catch(() => []); ALK.memoReset('jur');
       for (const k of ['jur', 'laws', 'radar']) { const c = await ALK.cacheGet(k); if (c) LK.setAuto(k, c.links, true); }
@@ -8268,7 +8352,7 @@ const ALK = {
       initPdfjs();
       for (const f of list) {
         if (ALK.running.batch) break;
-        while (document.hidden) await sleep(2000);
+        while (document.hidden || ALK.userBusy(20000)) await sleep(2000); // só começa outro PDF depois de 20 s sem toque, rolagem ou tecla
         await ALK.ensurePdf(f); ALK.pending--; await sleep(400);
       }
       await ALK.savePdfFile().catch(() => { });
@@ -8278,13 +8362,16 @@ const ALK = {
   catalogChanged() {
     if (!ALK.started) return;
     const tf = (D.catalog.files || []).filter(f => /^(_plataforma\/)?(LEGIS_textos_.*|leis_textos.*)\.json$/i.test(f.path)).map(f => f.path + ':' + (f.size || 0)).join(',');
-    if (ALK.textSig != null && tf !== ALK.textSig) { LAWS.texts = null; LAWS.textsLoading = null; ALK.lawsChanged(); }
+    if (ALK.textSig != null && tf !== ALK.textSig) { LAWS.texts = null; LAWS.textsLoading = null; ALK.lawsChanged(true); }
     ALK.textSig = tf;
     clearTimeout(ALK.qT); ALK.qT = setTimeout(() => ALK.queuePdfs(), 5000);
   },
   // lista de leis mudou (lei incluída, renomeada, excluída, textos importados) ou o texto de uma lei foi editado
-  lawsChanged() {
+  flatSig() { return (LAWS.flat || []).map(l => l.key + '\t' + l.name + '\t' + (l.url || '')).join('\n'); },
+  lawsChanged(force) {
     if (!ALK.started) return;
+    // a lista de leis é relida a cada leitura da pasta (toda abertura da plataforma): só refaz os vínculos se ela mudou de fato
+    const sg = ALK.flatSig(); if (!force && sg === ALK.lawSig) return; ALK.lawSig = sg;
     clearTimeout(ALK.lT); ALK.lT = setTimeout(async () => { ALK.memoReset('law'); await ALK.runLaws(true); await ALK.runJur(); LK.rebuild(); LK.refresh(); }, 4000);
   },
   // julgados incluídos, editados ou excluídos na base
@@ -8292,7 +8379,7 @@ const ALK = {
     if (!ALK.started) return;
     clearTimeout(ALK.jT); ALK.jT = setTimeout(async () => { ALK.memoReset('jur'); await ALK.runJur(); LK.rebuild(); LK.refresh(); }, 6000);
   },
-  lawEdited() { ALK.lawEdits = Date.now(); ALK.cachePut('lawEdits', ALK.lawEdits); ALK.lawsChanged(); },
+  lawEdited() { ALK.lawEdits = Date.now(); ALK.cachePut('lawEdits', ALK.lawEdits); ALK.lawsChanged(true); },
   stats() { const s = {}; for (const [k, v] of Object.entries(LK.autoSets)) { const g = k.startsWith('pdf:') ? 'pdf' : k; s[g] = (s[g] || 0) + v.length; } return s; }
 };
 

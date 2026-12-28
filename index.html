@@ -1302,7 +1302,7 @@ function buildCatalog(list) {
     return { ...f, name: prettyName(f.path), kind: kindOf(f.path), col, mod, disc: discOfPath(f.path) };
   }).sort((a, b) => a.path.localeCompare(b.path, 'pt', { numeric: true }));
   CATMAP = new Map(CAT.map(f => [f.path, f]));
-  if (typeof ALK !== 'undefined') ALK.catalogChanged(); // PDFs novos ganham vínculos automáticos
+  if (typeof ALK !== 'undefined') ALK.catalogChanged(); // textos de lei novos na pasta refazem as remissões
 }
 async function rescan(silent = false, pre = null) {
   if (!FS.mode) return;
@@ -3682,12 +3682,12 @@ window.addEventListener('DOMContentLoaded', boot);
 /* ---- Perfil: vínculos automáticos ---- */
 function alkCard(v) {
   const box = el(`<div class="card" style="margin-top:14px"><h3 style="margin-top:0">🔗 Vínculos automáticos</h3>
-    <p class="small muted">Criados a partir das citações explícitas: julgados ↔ artigos de lei, remissões entre artigos de lei, páginas de PDF ↔ leis e julgados, precedentes do Radar ↔ julgados e artigos. Aparecem iguais aos que você cria à mão. Se apagar um deles (✕), ele não volta. Conteúdo novo entra sozinho: PDF novo na pasta é processado em segundo plano (pelo Google Drive, só quando são poucos; os demais, ao abrir), lei incluída ou com texto editado refaz as remissões, e julgado novo ou editado na base é vinculado em seguida — inclusive aos PDFs e leis que já o citavam.</p>
+    <p class="small muted">Criados a partir das citações explícitas: julgados ↔ artigos de lei, remissões entre artigos de lei, páginas de PDF ↔ leis e julgados, precedentes do Radar ↔ julgados e artigos. Aparecem iguais aos que você cria à mão. Se apagar um deles (✕), ele não volta. Conteúdo novo entra sozinho: cada PDF ganha os seus vínculos quando você o abre (para fazer todos de uma vez, use o botão abaixo), lei incluída ou com texto editado refaz as remissões, e julgado novo ou editado na base é vinculado em seguida — inclusive aos PDFs e leis que já o citavam.</p>
     <div id="alkst" class="small"></div>
     <div class="row" style="margin-top:10px"><button class="btn" id="alkupd">Atualizar leis e julgados</button><button class="btn" id="alkpdf">Processar todos os PDFs</button><button class="btn" id="alkstop" hidden>Parar</button></div>
     <div class="prog" id="alkbar" style="margin-top:10px" hidden><i style="width:0%"></i></div><div class="small muted" id="alkmsg" style="margin-top:6px"></div></div>`);
   v.appendChild(box);
-  const st = () => { const s = ALK.stats(); const pend = ALK.pending ? ` · PDFs na fila: <b>${ALK.pending}</b>` : ''; $('#alkst', box).innerHTML = `Julgados ↔ leis: <b>${(s.jur || 0).toLocaleString('pt-BR')}</b> · remissões entre leis: <b>${(s.laws || 0).toLocaleString('pt-BR')}</b> · PDFs: <b>${(s.pdf || 0).toLocaleString('pt-BR')}</b> · Radar: <b>${(s.radar || 0).toLocaleString('pt-BR')}</b> · seus vínculos manuais: <b>${LK.items().length}</b>${pend}`; };
+  const st = () => { const s = ALK.stats(); const pdfs = CAT.filter(f => f.kind === 'pdf'); const feitos = pdfs.filter(f => LK.autoSets['pdf:' + f.path]).length; const pend = pdfs.length ? ` · PDFs já processados: <b>${feitos.toLocaleString('pt-BR')}</b> de ${pdfs.length.toLocaleString('pt-BR')}` : ''; $('#alkst', box).innerHTML = `Julgados ↔ leis: <b>${(s.jur || 0).toLocaleString('pt-BR')}</b> · remissões entre leis: <b>${(s.laws || 0).toLocaleString('pt-BR')}</b> · PDFs: <b>${(s.pdf || 0).toLocaleString('pt-BR')}</b> · Radar: <b>${(s.radar || 0).toLocaleString('pt-BR')}</b> · seus vínculos manuais: <b>${LK.items().length}</b>${pend}`; };
   st();
   $('#alkupd', box).onclick = async () => { $('#alkmsg', box).textContent = 'Atualizando…'; await ALK.runLaws(true); await ALK.runJur(true); LK.rebuild(); st(); $('#alkmsg', box).textContent = 'Pronto.'; };
   $('#alkpdf', box).onclick = async () => {
@@ -8110,7 +8110,7 @@ const ALK = {
   },
   memo: { law: new Map(), jur: new Map() },
   memoReset(which) { if (!which || which === 'law') { ALK.memo.law.clear(); ALK.lawCache.clear(); } if (!which || which === 'jur') ALK.memo.jur.clear(); LK.revReset(); },
-  // a fila de segundo plano (centenas de PDFs) não disputa processador nem disco com quem está lendo
+  // a extração dos vínculos do PDF aberto não disputa processador com quem está lendo
   lastInput: 0, inputOn: false,
   watchInput() { if (ALK.inputOn) return; ALK.inputOn = true; const mark = () => { ALK.lastInput = Date.now(); }; for (const ev of ['pointerdown', 'keydown', 'wheel', 'touchstart', 'scroll']) document.addEventListener(ev, mark, { passive: true, capture: true }); },
   userBusy(ms) { return Date.now() - ALK.lastInput < ms; },
@@ -8334,37 +8334,15 @@ const ALK = {
       await ALK.loadPdfCache();
       if (FS.mode) { const n = await ALK.loadPdfFile(); if (n) await ALK.loadPdfCache(); }
       await sleep(1500); await ALK.runLaws(); await sleep(500); await ALK.runJur();
-      ALK.queuePdfs();
     } catch (e) { console.warn('vínculos automáticos', e); }
   },
-  /* ---- conteúdo novo: PDFs, leis e julgados ---- */
-  async pendingPdfs() {
-    const out = [];
-    for (const f of CAT.filter(f => f.kind === 'pdf')) { const c = await ALK.cacheGet('pdf:' + f.path); if (!(c && c.sig === ALK_V + '|' + ALK.fileSig(f))) out.push(f); }
-    return out;
-  },
-  // processa em segundo plano os PDFs ainda sem vínculos (no computador, todos; pelo Google Drive, só se forem poucos, para não baixar a pasta inteira)
-  async queuePdfs() {
-    if (ALK.running.queue || !FS.mode) return; ALK.running.queue = true;
-    try {
-      const list = await ALK.pendingPdfs(); ALK.pending = list.length; if (!list.length) return;
-      if (FS.mode !== 'handle' && list.length > 12) return;
-      initPdfjs();
-      for (const f of list) {
-        if (ALK.running.batch) break;
-        while (document.hidden || ALK.userBusy(20000)) await sleep(2000); // só começa outro PDF depois de 20 s sem toque, rolagem ou tecla
-        await ALK.ensurePdf(f); ALK.pending--; await sleep(400);
-      }
-      await ALK.savePdfFile().catch(() => { });
-    } finally { ALK.running.queue = false; }
-  },
+  /* ---- conteúdo novo: leis e julgados (PDF só ganha vínculos ao ser aberto, por ensurePdf, ou pelo botão "Processar todos os PDFs") ---- */
   // catálogo relido (arquivos novos, removidos ou alterados na pasta)
   catalogChanged() {
     if (!ALK.started) return;
     const tf = (D.catalog.files || []).filter(f => /^(_plataforma\/)?(LEGIS_textos_.*|leis_textos.*)\.json$/i.test(f.path)).map(f => f.path + ':' + (f.size || 0)).join(',');
     if (ALK.textSig != null && tf !== ALK.textSig) { LAWS.texts = null; LAWS.textsLoading = null; ALK.lawsChanged(true); }
     ALK.textSig = tf;
-    clearTimeout(ALK.qT); ALK.qT = setTimeout(() => ALK.queuePdfs(), 5000);
   },
   // lista de leis mudou (lei incluída, renomeada, excluída, textos importados) ou o texto de uma lei foi editado
   flatSig() { return (LAWS.flat || []).map(l => l.key + '\t' + l.name + '\t' + (l.url || '')).join('\n'); },
